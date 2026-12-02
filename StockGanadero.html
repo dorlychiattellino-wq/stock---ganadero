@@ -114,7 +114,7 @@ pre.csvpre{background:#1a1a1a;color:#a0e060;padding:.9rem;border-radius:6px;font
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.02-c";
+window.APP_VERSION="2026.12.02-d";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -248,6 +248,9 @@ const ACT_CALC = [...ACT_PROTEGIDAS,"Preñez","Vacias","Cut","Descarte","2da opo
 const PADRE_ESTADO = {"Cut":"Preñez","2da oportunidad":"Vacias","Descarte":"Vacias"}; // Cut ⊂ Preñez · 2da y Descarte ⊂ Vacías
 const SALIDAS_ESTADO = ["Baja","Selección a IATF"];
 const VACIAS_TR_DESDE = "2026-10-01";
+// Cambios de categoría propios del Stock Reproductivo: restan de la categoría de origen y suman a la de destino, en el mismo campo, estado y ciclo.
+// No son actividades: el Productivo, el Stock y los movimientos no los ven.
+function repCatAjuste(campo,cat,estado,okCiclo,hasta){ let t=0; for(const x of Object.values(state.repCat||{})){ if(!x||x.campo!==campo||!okCiclo(x.ciclo)||(hasta&&x.fecha&&x.fecha>hasta))continue; const n=+((x.cant||{})[estado])||0; if(!n)continue; if(x.desde===cat)t-=n; if(x.hacia===cat)t+=n; } return t; }
 function saldoEstado(campo,cat,ciclo,estado,excluirId){
   const A=Object.values(state.act).filter(a=>a&&a.cat===cat&&(!ciclo||a.ciclo===ciclo)&&a.id!==excluirId);
   let total=A.filter(a=>a.tipo===estado&&a.campo===campo).reduce((s,a)=>s+(a.cant||0),0);
@@ -256,6 +259,7 @@ function saldoEstado(campo,cat,ciclo,estado,excluirId){
     if(m>0){ if(t.campo===campo)total-=m; if(t.trDestino===campo)total+=m; } } }
   for(const c of A.filter(a=>a.tipo==="Cambio de estado"&&a.campo===campo)){ const n=c.ceCant||0,o=c.ceOrigen,d=c.ceDestino; const po=PADRE_ESTADO[o],pd=PADRE_ESTADO[d];
     if(o===estado&&o!==pd)total-=n; if(d===estado&&d!==po)total+=n; if(po===estado&&po!==d&&po!==pd&&!SALIDAS_ESTADO.includes(d))total-=n; if(pd===estado&&pd!==o&&pd!==po)total+=n; }
+  total+=repCatAjuste(campo,cat,estado,c=>!ciclo||c===ciclo,null);
   return total;
 } // desde esta fecha, el traslado de rodeo también mueve Vacías (antes se cargaba el ajuste a mano) // salidas: se descuentan del sub-estado; del padre solo si se carga aparte (como siempre)
 const TABS = ["🐂 Manga","🐮 Animales","📋 Movimientos","🐄 Actividades","📊 Stock","💰 Comercializable","🐄 Stock Reprod.","📈 Productivo","🔀 Comparativo","🧬 IATF","💰 Presupuestos","📄 SENASA","⚙️ Parametros","👥 Usuarios","🧱 Corrales"];
@@ -317,6 +321,7 @@ let state = {
   senasaExtra: {},      // {id: {campo, cat, cant, obs}} otras especies, persistidas
   senasaObs: {},        // {id: {campo, cat, obs}} observaciones por categoria bovina
   recordatorios: {},    // {id: {titulo, icono, desde, hasta, detalle}}
+  repCat: {},           // {id: {fecha, campo, ciclo, desde, hacia, cant:{estado:n}, obs}} cambios de categoría SOLO del Stock Reproductivo (ej: vaquillonas que pasan a vacas)
   prodNotas: {},        // {clave: {ciclo, campo ("*" = todos los campos del ciclo), nota, kgMeta}} nota y meta de kg/animal propias de un ciclo en el Productivo
   stockComp: {},        // {clave: {campo, cat, ciclo, real, senasa, obs, manual}} recuento real y stock SENASA cargados a mano, para comparar con el de la app
   stockCompMeta: {},    // {fechaReal, fechaSenasa}
@@ -418,6 +423,7 @@ onValue(ref(db,"senasaObs"), snap => {
 function stockCompEditando(){ const a=document.activeElement; return !!(a&&a.classList&&a.classList.contains("sc-inp")); }
 onValue(ref(db,"stockComp"), snap => { state.stockComp = snap.val() || {}; if(!stockCompEditando())render(); });
 onValue(ref(db,"stockCompMeta"), snap => { state.stockCompMeta = snap.val() || {}; if(!stockCompEditando())render(); });
+onValue(ref(db,"repCat"), snap => { state.repCat = snap.val() || {}; if(!stockCompEditando())render(); });
 onValue(ref(db,"prodNotas"), snap => { state.prodNotas = snap.val() || {}; if(!stockCompEditando())render(); });
 onValue(ref(db,"recordatorios"), snap => {
   state.recordatorios = snap.val() || {};
@@ -735,7 +741,7 @@ function buildLogin(){
 function aplicarModoLectura(){
   if(!esOperario())return;
   if(state.tab===MANGA_TAB)return; // en la manga el operario trabaja con todo habilitado
-  const permitido=/^\s*(alertaTog|setF|toggleF|limpiarF|cerrarPopupRec|togFPresuVar|togPresuCer|if\(this\.value\)\{togFPresuVar)/;
+  const permitido=/^\s*(alertaTog|setFRepCatAb|setF|toggleF|limpiarF|cerrarPopupRec|togFPresuVar|togPresuCer|if\(this\.value\)\{togFPresuVar)/;
   const main=document.querySelector("main"); if(!main)return;
   main.querySelectorAll("[onclick]").forEach(el=>{
     if(!permitido.test(el.getAttribute("onclick")||""))el.style.display="none";
@@ -1503,6 +1509,49 @@ ${campos2.map(campo=>{
 }
 
 // ── STOCK REPRODUCTIVO ──
+// ── Formulario y lista de cambios de categoría del Stock Reproductivo ──
+function repCatForm(){ if(!state.repCatForm)state.repCatForm={fecha:hoyISO(),campo:"",ciclo:"",desde:"Vaquillonas",hacia:"Vacas",cant:{},obs:"",ab:false}; return state.repCatForm; }
+function repCatHtml(cilist,ESTADOS,CATS_REP){
+  const F=repCatForm(); const lista=Object.values(state.repCat||{}).filter(Boolean).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))); const adm=esAdmin(); if(!adm&&!lista.length)return "";
+  const nom=e=>e==="Vacias"?"Vacías":e; const est="border:1.5px solid #c8c0b0;border-radius:6px;padding:.35rem .45rem;font-size:.9rem;box-sizing:border-box";
+  return `<div class="card" data-noprint style="border-top:4px solid #6a3a8a">
+  <h3 style="cursor:pointer;user-select:none;margin:0" onclick="setFRepCatAb()">${F.ab?"▼":"▶"} 🔁 Cambio de categoría del Stock Reproductivo ${lista.length?`<span class="bc" style="background:#ece3f3;color:#4a2a6a">${lista.length} cargado${lista.length>1?"s":""}</span>`:""}</h3>
+  ${!F.ab?`<div class="km" style="margin-top:.2rem">Para cuando las vaquillonas pasan a vacas (o al revés): mueve las cantidades de una categoría a la otra solo en esta pestaña.</div>`:`
+  <p class="hint">Pasa animales de una categoría a la otra <strong>solo en el Stock Reproductivo</strong>, desde la fecha que pongas. No toca el Productivo, el Stock, los Movimientos ni los registros de Actividades. Cut está dentro de Preñez, y 2da oportunidad y Descarte dentro de Vacías: si las que cambian son preñadas con cut, cargá las dos cantidades.</p>
+  ${adm?`<div class="fg">
+    <label>Fecha<input type="date" value="${h(F.fecha)}" onchange="repCatF('fecha',this.value)"/></label>
+    <label>Campo<select onchange="repCatF('campo',this.value)">${opts(campos(),F.campo,"-- campo --")}</select></label>
+    <label>Ciclo<select onchange="repCatF('ciclo',this.value)">${opts(cilist,F.ciclo,"-- ciclo --")}</select></label>
+    <label>Pasan de<select onchange="repCatF('desde',this.value,true)">${CATS_REP.map(c=>`<option ${F.desde===c?"selected":""}>${c}</option>`).join("")}</select></label>
+    <label>a<select disabled><option>${h(F.hacia)}</option></select></label>
+  </div>
+  <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 0;padding:.5rem .7rem;background:#f4eef8;border:1.5px solid #b79ccc;border-radius:8px">
+    <strong style="flex-basis:100%;font-size:.85rem">¿Cuántas, y en qué estado están?${F.campo&&F.ciclo?"":` <span class="km" style="font-weight:400">(elegí campo y ciclo para ver cuántas hay)</span>`}</strong>
+    ${ESTADOS.map(e=>{ const hay=F.campo&&F.ciclo?saldoEstado(F.campo,F.desde,F.ciclo,e,null):null; return `<label style="display:flex;flex-direction:column;font-size:.8rem;font-weight:700">${nom(e)}<input type="number" min="0" value="${F.cant[e]||""}" placeholder="0" onchange="repCatN('${e}',this.value)" style="${est};width:110px;text-align:center"/><span class="km" style="font-weight:400">${hay===null?"&nbsp;":"hay "+hay+" en "+h(F.desde)}</span></label>`; }).join("")}
+  </div>
+  <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end">
+    <label style="display:flex;flex-direction:column;font-size:.8rem;font-weight:700;flex:1;min-width:220px">Observación<input value="${h(F.obs)}" onchange="repCatF('obs',this.value)" placeholder="Opcional" style="${est}"/></label>
+    <button class="bp" onclick="repCatGuardar()">💾 Guardar cambio de categoría</button>
+  </div>`:""}
+  ${lista.length?`<div class="tw" style="margin-top:.8rem"><table><thead><tr><th>Fecha</th><th>Campo</th><th>Ciclo</th><th>Cambio</th><th>Cantidades</th><th>Obs.</th><th></th></tr></thead><tbody>
+    ${lista.map(x=>`<tr><td>${fmtF(x.fecha)}</td><td>${h(x.campo)}</td><td>${h(x.ciclo)}</td><td><strong>${h(x.desde)} → ${h(x.hacia)}</strong></td><td>${Object.keys(x.cant||{}).filter(e=>+x.cant[e]>0).map(e=>nom(e)+": <strong>"+x.cant[e]+"</strong>").join(" · ")}</td><td class="km">${h(x.obs||"")}</td><td class="ac">${adm?`<button class="bi" title="Eliminar este cambio (las cantidades vuelven a la categoría de origen)" onclick="repCatBorrar('${x.id}')">🗑️</button>`:""}</td></tr>`).join("")}
+  </tbody></table></div>`:""}`}
+</div>`;
+}
+window.setFRepCatAb=function(){ const F=repCatForm(); F.ab=!F.ab; render(); };
+window.repCatF=function(k,v,invertir){ const F=repCatForm(); F[k]=v; if(invertir){ F.hacia=v==="Vacas"?"Vaquillonas":"Vacas"; } if(k!=="obs"&&k!=="fecha")render(); };
+window.repCatN=function(e,v){ const F=repCatForm(); const n=Math.round(+v); if(v===""||isNaN(n)||n<=0)delete F.cant[e]; else F.cant[e]=n; };
+window.repCatGuardar=async function(){
+  if(!esAdmin())return; const F=repCatForm(); if(!F.fecha||!F.campo||!F.ciclo)return alert("Completá fecha, campo y ciclo.");
+  const ests=Object.keys(F.cant).filter(e=>+F.cant[e]>0); if(!ests.length)return alert("Cargá al menos una cantidad.");
+  const falta=ests.filter(e=>F.cant[e]>saldoEstado(F.campo,F.desde,F.ciclo,e,null)).map(e=>"• "+(e==="Vacias"?"Vacías":e)+": querés pasar "+F.cant[e]+" y hay "+saldoEstado(F.campo,F.desde,F.ciclo,e,null));
+  if(falta.length&&!confirm("⚠️ En "+F.campo+" ("+F.desde+", ciclo "+F.ciclo+") no hay tantas:\n"+falta.join("\n")+"\n\nSi guardás, esa categoría va a quedar en negativo. ¿Guardar igual?"))return;
+  const id=uid(); const cant={}; for(const e of ests)cant[e]=F.cant[e];
+  const n=sinUndef({id,fecha:F.fecha,campo:F.campo,ciclo:F.ciclo,desde:F.desde,hacia:F.hacia,cant,obs:(F.obs||"").trim(),creado:hoyISO()});
+  state.repCat=state.repCat||{}; state.repCat[id]=n; await set(ref(db,"repCat/"+id),n);
+  F.cant={}; F.obs=""; toast("🔁 "+F.desde+" → "+F.hacia+" en "+F.campo+": "+ests.map(e=>(e==="Vacias"?"Vacías":e)+" "+cant[e]).join(", ")); render();
+};
+window.repCatBorrar=async function(id){ if(!esAdmin())return; const x=(state.repCat||{})[id]; if(!x)return; if(!confirm("¿Eliminar el cambio de categoría del "+fmtF(x.fecha)+" en "+x.campo+" ("+x.desde+" → "+x.hacia+")?\n\nLas cantidades vuelven a "+x.desde+"."))return; delete state.repCat[id]; await remove(ref(db,"repCat/"+id)); render(); };
 function renderStockRep(){
   const f=state.filtStockRep;
   const clist=campos();
@@ -1567,6 +1616,7 @@ function renderStockRep(){
       // Entra tambien al padre del destino si viene de otra familia (ej Preñez→Descarte suma a Vacias)
       if(pd===estado && pd!==o && pd!==po) total+=n;
     }
+    total+=repCatAjuste(campo,cat,estado,enCiclo,f.hasta);
     return total;
   }
 
@@ -1602,6 +1652,7 @@ function renderStockRep(){
     </div>
   </div>
 </div>
+${repCatHtml(cilist,ESTADOS,CATS_REP)}
 ${camposShow.length===0?`<div class="card"><p class="empty">Sin datos para los filtros seleccionados.</p></div>`:`
 ${(()=>{
   const totG={};
@@ -2518,6 +2569,7 @@ async function restaurarBackup(file){
       if(data.recordatorios) await set(ref(db,"recordatorios"),data.recordatorios);
       if(data.stockComp) await set(ref(db,"stockComp"),data.stockComp);
       if(data.prodNotas) await set(ref(db,"prodNotas"),data.prodNotas);
+      if(data.repCat) await set(ref(db,"repCat"),data.repCat);
       if(data.stockCompMeta) await set(ref(db,"stockCompMeta"),data.stockCompMeta);
       if(data.animales) await set(ref(db,"animales"),data.animales);
       if(data.pesadas) await set(ref(db,"pesadas"),data.pesadas);
@@ -2535,7 +2587,7 @@ async function restaurarBackup(file){
   reader.readAsText(file);
 }
 function exportBackup(){
-  const data={version:"3.1",fecha:new Date().toISOString(),animales:state.animales,pesadas:state.pesadas,eventos:state.eventos,mangaSesiones:state.mangaSesiones,mangaCatalogo:state.mangaCatalogo,origenes:state.origenes,presupuestos:state.presu,mov:state.mov,act:state.act,par:state.par,campos:state.camposList,alertas:state.alertas,alertasAct:state.alertasAct,toros:state.toros,iatf:state.iatf,actividadesCustom:state.actividadesCustom,actBaseOff:state.actBaseOff,ventasPlan:state.ventasPlan,usuarios:state.usuarios,senasaExtra:state.senasaExtra,senasaObs:state.senasaObs,recordatorios:state.recordatorios,guiaAct:state.guiaAct||null,stockComp:state.stockComp||null,stockCompMeta:state.stockCompMeta||null,prodNotas:state.prodNotas||null};
+  const data={version:"3.1",fecha:new Date().toISOString(),animales:state.animales,pesadas:state.pesadas,eventos:state.eventos,mangaSesiones:state.mangaSesiones,mangaCatalogo:state.mangaCatalogo,origenes:state.origenes,presupuestos:state.presu,mov:state.mov,act:state.act,par:state.par,campos:state.camposList,alertas:state.alertas,alertasAct:state.alertasAct,toros:state.toros,iatf:state.iatf,actividadesCustom:state.actividadesCustom,actBaseOff:state.actBaseOff,ventasPlan:state.ventasPlan,usuarios:state.usuarios,senasaExtra:state.senasaExtra,senasaObs:state.senasaObs,recordatorios:state.recordatorios,guiaAct:state.guiaAct||null,stockComp:state.stockComp||null,stockCompMeta:state.stockCompMeta||null,prodNotas:state.prodNotas||null,repCat:state.repCat||null};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download="StockGanadero_backup_"+hoyISO()+".json";a.click();
