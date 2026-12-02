@@ -114,7 +114,7 @@ pre.csvpre{background:#1a1a1a;color:#a0e060;padding:.9rem;border-radius:6px;font
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.02-a";
+window.APP_VERSION="2026.12.02-c";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -262,7 +262,7 @@ const TABS = ["🐂 Manga","🐮 Animales","📋 Movimientos","🐄 Actividades"
 const CORR_TAB = 14; // se muestra al lado de Animales, pero va al final de la lista para no correr los números de las demás
 const MANGA_TAB = 0; const ANIM_TAB = 1; const MOV_TAB = 2; const ACT_TAB = 3;
 const OP_TABS = [MANGA_TAB,4,6,7,8,10,14]; // Manga, Stock, Stock Reprod., Productivo, Comparativo, Presupuestos (solo lectura) // pestañas visibles para operarios: Stock, Comercializable, Stock Reprod., Productivo, IATF
-const DP   = {prenez:85,nacimiento:80,destete:90,kgAnimal:180,cut:10,descarte:10,seg:15,vacias:15,aborto:3,muerteParto:3,muertePost:3,iatfVerde:70,iatfAmarillo:50};
+const DP   = {prenez:85,nacimiento:80,destete:90,kgAnimal:180,kgTernero:170,cut:10,descarte:10,seg:15,vacias:15,aborto:3,muerteParto:3,muertePost:3,iatfVerde:70,iatfAmarillo:50};
 
 // ── STATE ──
 let state = {
@@ -1645,21 +1645,22 @@ function prodNotaKey(ciclo,campo){ return claveFB(ciclo+"__"+(campo||"*")); }
 function prodCfg(ciclo,campo){
   const N=state.prodNotas||{}; const g=ciclo?(N[prodNotaKey(ciclo,"*")]||{}):{}; const c=ciclo&&campo&&campo!=="*"?(N[prodNotaKey(ciclo,campo)]||{}):{};
   const num=v=>v!==undefined&&v!==null&&v!==""&&+v>0?+v:null;
-  return {nota:(c.nota||"").trim()||(g.nota||"").trim(), kgMeta:num(c.kgMeta)||num(g.kgMeta), propia:{nota:c.nota||"",kgMeta:num(c.kgMeta)}, ciclo:{nota:g.nota||"",kgMeta:num(g.kgMeta)}};
+  return {nota:(c.nota||"").trim()||(g.nota||"").trim(), kgMeta:num(c.kgMeta)||num(g.kgMeta), kgTerMeta:num(c.kgTerMeta)||num(g.kgTerMeta), propia:{nota:c.nota||"",kgMeta:num(c.kgMeta),kgTerMeta:num(c.kgTerMeta)}, ciclo:{nota:g.nota||"",kgMeta:num(g.kgMeta),kgTerMeta:num(g.kgTerMeta)}};
 }
 window.prodNotaSet=function(el){
   if(!esAdmin())return; const d=el.dataset; const ciclo=d.ciclo, campo=d.campo||"*", k=d.k, f=d.f; let v=el.value.trim();
-  if(f==="kgMeta"){ if(v===""){ v=null; } else { v=Math.round(+v); if(isNaN(v)||v<=0){ alert("La meta tiene que ser un número mayor que 0. Dejala vacía para usar la general."); el.value=""; v=null; } } }
-  setTimeout(async()=>{ const prev=(state.prodNotas||{})[k]||{}; const n={...prev,ciclo,campo,[f]:v,actualizado:hoyISO(),por:(state.sesion&&state.sesion.nombre)||""}; if(n.kgMeta===null||n.kgMeta===undefined)delete n.kgMeta; if(!n.nota)delete n.nota;
-    state.prodNotas=state.prodNotas||{}; if(!n.nota&&!n.kgMeta){ delete state.prodNotas[k]; await remove(ref(db,"prodNotas/"+k)); } else { state.prodNotas[k]=sinUndef(n); await set(ref(db,"prodNotas/"+k),sinUndef(n)); } render(); },0);
+  if(f==="kgMeta"||f==="kgTerMeta"){ if(v===""){ v=null; } else { v=Math.round(+v); if(isNaN(v)||v<=0){ alert("La meta tiene que ser un número mayor que 0. Dejala vacía para usar la general."); el.value=""; v=null; } } }
+  setTimeout(async()=>{ const prev=(state.prodNotas||{})[k]||{}; const n={...prev,ciclo,campo,[f]:v,actualizado:hoyISO(),por:(state.sesion&&state.sesion.nombre)||""}; if(n.kgMeta===null||n.kgMeta===undefined)delete n.kgMeta; if(n.kgTerMeta===null||n.kgTerMeta===undefined)delete n.kgTerMeta; if(!n.nota)delete n.nota;
+    state.prodNotas=state.prodNotas||{}; if(!n.nota&&!n.kgMeta&&!n.kgTerMeta){ delete state.prodNotas[k]; await remove(ref(db,"prodNotas/"+k)); } else { state.prodNotas[k]=sinUndef(n); await set(ref(db,"prodNotas/"+k),sinUndef(n)); } render(); },0);
 };
 function prodNotaEditor(r,ciclo){
   if(!ciclo||!esAdmin())return ""; const campo=r.esTotal?"*":r.campo; const k=prodNotaKey(ciclo,campo); const x=prodCfg(ciclo,campo); const propia=r.esTotal?x.ciclo:x.propia; const g=state.par.kgAnimal;
   const est="border:1.5px solid #c8c0b0;border-radius:6px;padding:.35rem .5rem;font-size:.88rem;box-sizing:border-box";
   return `<div data-noprint style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end;margin:.2rem 0 .7rem;padding:.5rem .7rem;background:#fbf3e6;border:1.5px solid #d9b98a;border-radius:8px">
     <label style="display:flex;flex-direction:column;font-weight:700;font-size:.8rem;flex:1;min-width:220px">📝 Nota del ciclo ${h(ciclo)}${r.esTotal?" (todos los campos)":" en "+h(r.campo)}<input class="sc-inp" data-k="${h(k)}" data-f="nota" data-ciclo="${h(ciclo)}" data-campo="${h(campo)}" value="${h(propia.nota)}" placeholder="${!r.esTotal&&x.ciclo.nota?"Del ciclo: "+h(x.ciclo.nota):"Ej: Destete precoz"}" onchange="prodNotaSet(this)" style="${est}"/></label>
-    <label style="display:flex;flex-direction:column;font-weight:700;font-size:.8rem">🎯 Meta kg/animal de este ciclo<input type="number" min="1" class="sc-inp" data-k="${h(k)}" data-f="kgMeta" data-ciclo="${h(ciclo)}" data-campo="${h(campo)}" value="${propia.kgMeta||""}" placeholder="${!r.esTotal&&x.ciclo.kgMeta?"Del ciclo: "+x.ciclo.kgMeta:"General: "+g}" onchange="prodNotaSet(this)" style="${est};width:150px"/></label>
-    <span class="km" style="flex-basis:100%">${r.esTotal?"Lo que pongas acá vale para todos los campos de este ciclo, salvo los que tengan su propia nota o meta.":"Vacío = usa lo cargado para todo el ciclo"+(x.ciclo.nota||x.ciclo.kgMeta?" ("+[x.ciclo.nota,x.ciclo.kgMeta?x.ciclo.kgMeta+" kg":""].filter(Boolean).join(" · ")+")":"")+" o la meta general de Parámetros ("+g+" kg)."} No cambia ningún cálculo, solo contra qué se compara.</span></div>`;
+    <label style="display:flex;flex-direction:column;font-weight:700;font-size:.8rem">🎯 Meta kg/vaca entorada de este ciclo<input type="number" min="1" class="sc-inp" data-k="${h(k)}" data-f="kgMeta" data-ciclo="${h(ciclo)}" data-campo="${h(campo)}" value="${propia.kgMeta||""}" placeholder="${!r.esTotal&&x.ciclo.kgMeta?"Del ciclo: "+x.ciclo.kgMeta:"General: "+g}" onchange="prodNotaSet(this)" style="${est};width:150px"/></label>
+    <label style="display:flex;flex-direction:column;font-weight:700;font-size:.8rem">🎯 Meta kg/ternero de este ciclo<input type="number" min="1" class="sc-inp" data-k="${h(k)}" data-f="kgTerMeta" data-ciclo="${h(ciclo)}" data-campo="${h(campo)}" value="${propia.kgTerMeta||""}" placeholder="${!r.esTotal&&x.ciclo.kgTerMeta?"Del ciclo: "+x.ciclo.kgTerMeta:"General: "+state.par.kgTernero}" onchange="prodNotaSet(this)" style="${est};width:150px"/></label>
+    <span class="km" style="flex-basis:100%">${r.esTotal?"Lo que pongas acá vale para todos los campos de este ciclo, salvo los que tengan su propia nota o meta.":"Vacío = usa lo cargado para todo el ciclo"+(x.ciclo.nota||x.ciclo.kgMeta||x.ciclo.kgTerMeta?" ("+[x.ciclo.nota,x.ciclo.kgMeta?x.ciclo.kgMeta+" kg/vaca":"",x.ciclo.kgTerMeta?x.ciclo.kgTerMeta+" kg/ternero":""].filter(Boolean).join(" · ")+")":"")+" o las metas generales de Parámetros ("+g+" kg/vaca · "+state.par.kgTernero+" kg/ternero)."} No cambia ningún cálculo, solo contra qué se compara.</span></div>`;
 }
 function renderProd(){
   const f=state.filtProd; const clist=campos(); const cilist=ciclos(); const p=state.par;
@@ -1715,7 +1716,7 @@ function renderProd(){
       pPre:pct(pre,ent),
       pNac:pct(nac,ent),
       pDest:pct(dest,ent),
-      kgA:ent>0&&kgt>0?kgt/ent:null,
+      kgA:ent>0&&kgt>0?kgt/ent:null,kgT:dest>0&&kgt>0?kgt/dest:null,
       pCut:pct(cut,ent),vac:dsc+seg,pVac:pct(dsc+seg,ent),
       pDsc:pct(dsc,ent),
       pSeg:pct(seg,ent),
@@ -1724,7 +1725,8 @@ function renderProd(){
       pMPost:pct(mPost,pre)};
   });
   const fv=(v)=>v!==null&&!isNaN(v)?v.toFixed(1)+"%":"—";
-  const kgM=r=>prodCfg(f.ciclo,r.esTotal?"*":r.campo).kgMeta||p.kgAnimal; // meta de kg/animal que vale para esa tarjeta
+  const kgM=r=>prodCfg(f.ciclo,r.esTotal?"*":r.campo).kgMeta||p.kgAnimal; // meta de kg/vaca entorada que vale para esa tarjeta
+  const kgTM=r=>prodCfg(f.ciclo,r.esTotal?"*":r.campo).kgTerMeta||p.kgTernero; // meta de kg/ternero destetado
   const notaTacto=(r,pOrig,num)=>r.huboTraslado&&pOrig!==null&&pOrig!==undefined?`<div class="km" style="margin-top:.3rem;color:#1e4a6a;border-top:1px dashed #b8c8d8;padding-top:.25rem">📌 Tacto original: ${pOrig.toFixed(1)}% (${num}/${r.entBase})</div>`:"";
   // ── Total general (suma de todos los campos) ──
   let totRow=null;
@@ -1734,7 +1736,7 @@ function renderProd(){
     totRow={campo:"Total General — todos los campos",esTotal:true,ent,pre,nac,nacT,nacH,dest,kgt,cut,dsc,seg,abortos,mParto,mPost,entBase,preBase,
       huboTraslado:false,
       pPreTacto:pct(preBase,entBase),pPre:pct(pre,ent),pNac:pct(nac,ent),pDest:pct(dest,ent),
-      kgA:ent>0&&kgt>0?kgt/ent:null,pCut:pct(cut,ent),vac:dsc+seg,pVac:pct(dsc+seg,ent),pDsc:pct(dsc,ent),pSeg:pct(seg,ent),
+      kgA:ent>0&&kgt>0?kgt/ent:null,kgT:dest>0&&kgt>0?kgt/dest:null,pCut:pct(cut,ent),vac:dsc+seg,pVac:pct(dsc+seg,ent),pDsc:pct(dsc,ent),pSeg:pct(seg,ent),
       pAborto:pct(abortos,pre),pMParto:pct(mParto,pre),pMPost:pct(mPost,pre)};
   }
   const rowsRender=totRow?[totRow,...rows]:rows;
@@ -1749,14 +1751,15 @@ function renderProd(){
 </div>
 ${rows.length===0?`<div class="card"><p class="empty">Sin datos.</p></div>`:rowsRender.map(r=>`
 <div class="card pc"${r.esTotal?` style="border-top:4px solid #2d4a1e"`:""}>
-  <h3>${r.esTotal?"🌐":"🏡"} ${h(r.campo)} ${f.ciclo?`<span class="bc">Ciclo: ${h(f.ciclo)}</span>`:""} ${r.huboTraslado?`<span class="bc" style="background:#cfe0f5;color:#1e4a6a" title="Los valores estan ajustados por traslados de rodeo">🔀 Ajustado por traslado</span>`:""}${(()=>{ const x=prodCfg(f.ciclo,r.esTotal?"*":r.campo); return (x.nota?` <span class="bc" style="background:#ffe9c2;color:#7a4a10" title="Nota del ciclo">📝 ${h(x.nota)}</span>`:"")+(x.kgMeta?` <span class="bc" style="background:#e3ecd9;color:#2d4a1e" title="Este ciclo usa una meta de kg/animal propia (la general es ${p.kgAnimal} kg)">🎯 meta ${x.kgMeta} kg/animal</span>`:""); })()}</h3>
+  <h3>${r.esTotal?"🌐":"🏡"} ${h(r.campo)} ${f.ciclo?`<span class="bc">Ciclo: ${h(f.ciclo)}</span>`:""} ${r.huboTraslado?`<span class="bc" style="background:#cfe0f5;color:#1e4a6a" title="Los valores estan ajustados por traslados de rodeo">🔀 Ajustado por traslado</span>`:""}${(()=>{ const x=prodCfg(f.ciclo,r.esTotal?"*":r.campo); return (x.nota?` <span class="bc" style="background:#ffe9c2;color:#7a4a10" title="Nota del ciclo">📝 ${h(x.nota)}</span>`:"")+(x.kgMeta||x.kgTerMeta?` <span class="bc" style="background:#e3ecd9;color:#2d4a1e" title="Este ciclo usa metas de kilos propias (las generales son ${p.kgAnimal} kg/vaca entorada y ${p.kgTernero} kg/ternero)">🎯 meta ${[x.kgMeta?x.kgMeta+" kg/vaca entorada":"",x.kgTerMeta?x.kgTerMeta+" kg/ternero":""].filter(Boolean).join(" · ")}</span>`:""); })()}</h3>
   ${prodNotaEditor(r,f.ciclo)}
   <div class="kg">
     <div class="kp"><div class="kl">Entoradas/IATF</div><div class="kv">${r.ent}</div><div class="km">vacas+vaquillonas</div></div>
     <div class="kp"><div class="kl">Preñadas</div><div class="kv">${r.pre}</div><div class="ks">${sem(r.pPre,p.prenez)}</div><div class="km">meta: ${p.prenez}% / entoradas</div>${r.huboTraslado&&r.pPreTacto!==null?`<div class="km" style="margin-top:.3rem;color:#1e4a6a;border-top:1px dashed #b8c8d8;padding-top:.25rem">📌 Tacto original: ${r.pPreTacto.toFixed(1)}% (${r.preBase}/${r.entBase})</div>`:""}</div>
     <div class="kp"><div class="kl">Nacimientos</div><div class="kv">${r.nac} <small style="font-size:.75rem;color:#666">(${r.nacT}♂ ${r.nacH}♀)</small></div><div class="ks">${sem(r.pNac,p.nacimiento)}</div><div class="km">meta: ${p.nacimiento}% / entoradas</div></div>
     <div class="kp"><div class="kl">Destetados</div><div class="kv">${r.dest}</div><div class="ks">${sem(r.pDest,p.destete)}</div><div class="km">meta: ${p.destete}% / entoradas</div></div>
-    <div class="kp"><div class="kl">Kg/animal</div><div class="kv">${r.kgA?r.kgA.toFixed(1):"—"} kg</div><div class="ks">${sem(r.kgA,kgM(r)," kg")}</div><div class="km">meta: ${kgM(r)}kg / entoradas${kgM(r)!==p.kgAnimal?" · propia del ciclo":""}</div></div>
+    <div class="kp"><div class="kl">Kg/vaca entorada</div><div class="kv">${r.kgA?r.kgA.toFixed(1):"—"} kg</div><div class="ks">${sem(r.kgA,kgM(r)," kg")}</div><div class="km">meta: ${kgM(r)}kg / entoradas${kgM(r)!==p.kgAnimal?" · propia del ciclo":""}</div></div>
+    <div class="kp"><div class="kl">Kg/ternero destetado</div><div class="kv">${r.kgT?r.kgT.toFixed(1):"—"} kg</div><div class="ks">${sem(r.kgT,kgTM(r)," kg")}</div><div class="km">meta: ${kgTM(r)}kg / destetados${kgTM(r)!==p.kgTernero?" · propia del ciclo":""}</div></div>
     <div class="kp"><div class="kl">Kg totales</div><div class="kv">${r.kgt>0?r.kgt.toLocaleString():"—"} kg</div></div>
     <div class="kp"><div class="kl">Cut</div><div class="kv">${r.cut}</div><div class="ks">${semMax(r.pCut,p.cut)}</div><div class="km">max: ${p.cut}% / entoradas</div>${notaTacto(r,r.pCutTacto,r.cutBase)}</div>
     <div class="kp" style="border-left:4px solid #a86018"><div class="kl">Vacías</div><div class="kv">${r.vac}</div><div class="ks">${semMax(r.pVac,p.vacias)}</div><div class="km">max: ${p.vacias}% / entoradas · descarte ${r.dsc} + 2da op. ${r.seg}</div>${notaTacto(r,r.pVacTacto,(r.dscBase||0)+(r.segBase||0))}</div>
@@ -1772,7 +1775,8 @@ ${rows.length===0?`<div class="card"><p class="empty">Sin datos.</p></div>`:rows
       <tr><td>% Preñez (s/entoradas)</td><td>${fv(r.pPre)}</td><td>${p.prenez}%</td><td>${sem(r.pPre,p.prenez)}</td></tr>
       <tr><td>% Nacimientos (s/entoradas)</td><td>${fv(r.pNac)}</td><td>${p.nacimiento}%</td><td>${sem(r.pNac,p.nacimiento)}</td></tr>
       <tr><td>% Destete (s/entoradas)</td><td>${fv(r.pDest)}</td><td>${p.destete}%</td><td>${sem(r.pDest,p.destete)}</td></tr>
-      <tr><td>Kg/animal (s/entoradas)</td><td>${r.kgA?r.kgA.toFixed(1)+" kg":"—"}</td><td>${kgM(r)}kg${kgM(r)!==p.kgAnimal?` <span class="km">(ciclo)</span>`:""}</td><td>${sem(r.kgA,kgM(r)," kg")}</td></tr>
+      <tr><td>Kg/ternero destetado (promedio)</td><td>${r.kgT?r.kgT.toFixed(1)+" kg":"—"}</td><td>${kgTM(r)}kg${kgTM(r)!==p.kgTernero?` <span class="km">(ciclo)</span>`:""}</td><td>${sem(r.kgT,kgTM(r)," kg")}</td></tr>
+      <tr><td>Kg/vaca entorada (s/entoradas)</td><td>${r.kgA?r.kgA.toFixed(1)+" kg":"—"}</td><td>${kgM(r)}kg${kgM(r)!==p.kgAnimal?` <span class="km">(ciclo)</span>`:""}</td><td>${sem(r.kgA,kgM(r)," kg")}</td></tr>
       <tr><td>% Cut (s/entoradas)</td><td>${fv(r.pCut)}</td><td>max ${p.cut}%</td><td>${semMax(r.pCut,p.cut)}</td></tr>
       <tr><td>% Vacías (descarte + 2da op., s/entoradas)</td><td>${fv(r.pVac)}</td><td>max ${p.vacias}%</td><td>${semMax(r.pVac,p.vacias)}</td></tr>
       <tr><td>% Descarte (s/entoradas)</td><td>${fv(r.pDsc)}</td><td>max ${p.descarte}%</td><td>${semMax(r.pDsc,p.descarte)}</td></tr>
@@ -1816,7 +1820,7 @@ function calcKPIsCampoCiclo(campo, ciclo){
   return{
     ent,pre,nac,nacT,nacH,dest,kgt,cut,dsc,seg,
     pPre:pct(pre,ent), pNac:pct(nac,ent), pDest:pct(dest,ent),
-    kgA:ent>0&&kgt>0?kgt/ent:null,
+    kgA:ent>0&&kgt>0?kgt/ent:null,kgT:dest>0&&kgt>0?kgt/dest:null,
     pCut:pct(cut,ent),vac:dsc+seg,pVac:pct(dsc+seg,ent), pDsc:pct(dsc,ent), pSeg:pct(seg,ent)
   };
 }
@@ -1828,7 +1832,8 @@ function renderComp(){
     {key:"pPre",   label:"% Preñez",         meta:p.prenez,     suffix:"%",   tipo:"min",  base:"entoradas"},
     {key:"pNac",   label:"% Nacimientos",    meta:p.nacimiento, suffix:"%",   tipo:"min",  base:"entoradas"},
     {key:"pDest",  label:"% Destete",        meta:p.destete,    suffix:"%",   tipo:"min",  base:"entoradas"},
-    {key:"kgA",    label:"Kg/animal",        meta:p.kgAnimal,   suffix:" kg", tipo:"min",  base:"entoradas"},
+    {key:"kgA",    label:"Kg/vaca entorada", meta:p.kgAnimal,   suffix:" kg", tipo:"min",  base:"entoradas"},
+    {key:"kgT",    label:"Kg/ternero destetado", meta:p.kgTernero, suffix:" kg", tipo:"min", base:"destetados"},
     {key:"pCut",   label:"% Cut",            meta:p.cut,        suffix:"%",   tipo:"max",  base:"entoradas"},
     {key:"pVac",   label:"% Vacías",         meta:p.vacias,     suffix:"%",   tipo:"max",  base:"entoradas"},
     {key:"pDsc",   label:"% Descarte",       meta:p.descarte,   suffix:"%",   tipo:"max",  base:"entoradas"},
@@ -1881,7 +1886,7 @@ ${state.comparativos.length<1 ? `<div class="card"><p class="empty">Agregá al m
     const metaPos = (ind.meta/escala)*100;
 
     // Conteo de cumplimientos
-    const metaDe = d => ind.key==="kgA" ? (prodCfg(d.ciclo,d.campo).kgMeta||ind.meta) : ind.meta; // kg/animal: cada serie contra la meta de su ciclo
+    const metaDe = d => ind.key==="kgA" ? (prodCfg(d.ciclo,d.campo).kgMeta||ind.meta) : ind.key==="kgT" ? (prodCfg(d.ciclo,d.campo).kgTerMeta||ind.meta) : ind.meta; // kg/animal: cada serie contra la meta de su ciclo
     const cumplen = datosValid.filter(d=>{ const v=d.kpis[ind.key]; return v!==null&&v!==undefined&&!isNaN(v)&&(ind.tipo==="min"?v>=metaDe(d):v<=metaDe(d)); }).length;
     const noCumplen = validVals.length - cumplen;
 
@@ -1908,7 +1913,7 @@ ${state.comparativos.length<1 ? `<div class="card"><p class="empty">Agregá al m
           return `
           <div style="margin-bottom:.5rem">
             <div style="display:flex;justify-content:space-between;font-size:.75rem;margin-bottom:.15rem">
-              <span style="color:${color};font-weight:600">${h(d.campo)} · ${h(d.ciclo)}${ind.key==="kgA"&&(cfgS.nota||mS!==ind.meta)?` <span style="font-weight:400;color:#7a4a10">📝 ${h([cfgS.nota,mS!==ind.meta?"meta "+mS+" kg":""].filter(Boolean).join(" · "))}</span>`:""}</span>
+              <span style="color:${color};font-weight:600">${h(d.campo)} · ${h(d.ciclo)}${(ind.key==="kgA"||ind.key==="kgT")&&(cfgS.nota||mS!==ind.meta)?` <span style="font-weight:400;color:#7a4a10">📝 ${h([cfgS.nota,mS!==ind.meta?"meta "+mS+" kg":""].filter(Boolean).join(" · "))}</span>`:""}</span>
               <span style="font-weight:700;color:${validVal?(cumple?"#2a6010":"#c82010"):"#888"}">${validVal?(cumple?"🟢":"🔴")+" "+v.toFixed(1)+ind.suffix:"—"}</span>
             </div>
             <div style="background:#e8e0d0;border-radius:4px;height:18px;position:relative;overflow:hidden">
@@ -2416,7 +2421,7 @@ function renderParBase(){
     <label>${h(label)} (${isMax?"maximo":"minimo"})
       <div class="rw">
         <input type="range" min="${min}" max="${max}" step="${step||1}" value="${p[k]}" oninput="updPar('${k}',this.value)"/>
-        <span class="rv" id="rv_${k}">${p[k]}${k==="kgAnimal"?" kg":"%"}</span>
+        <span class="rv" id="rv_${k}">${p[k]}${k==="kgAnimal"||k==="kgTernero"?" kg":"%"}</span>
       </div>
     </label>`;
   return `
@@ -2427,7 +2432,8 @@ function renderParBase(){
     ${sl("prenez",0,100,1,"% Preñez — sobre entoradas",false)}
     ${sl("nacimiento",0,100,1,"% Nacimientos — sobre entoradas (entore + IATF)",false)}
     ${sl("destete",0,100,1,"% Destete — sobre entoradas (entore + IATF)",false)}
-    ${sl("kgAnimal",50,400,5,"Kg carne/animal — sobre entoradas (entore + IATF)",false)}
+    ${sl("kgAnimal",50,400,5,"Kg por vaca entorada — kg destetados sobre entoradas (entore + IATF)",false)}
+    ${sl("kgTernero",40,300,5,"Kg por ternero destetado — peso promedio al destete (kg totales sobre destetados)",false)}
     ${sl("cut",0,50,1,"% Cut — sobre entoradas (entore + IATF)",true)}
     ${sl("vacias",0,60,1,"% Vacías (descarte + 2da oportunidad) — sobre entoradas",true)}
     ${sl("descarte",0,50,1,"% Descarte — sobre entoradas",true)}
@@ -2444,7 +2450,8 @@ function renderParBase(){
       <tr><td>% Preñez (s/entoradas)</td><td>min ${p.prenez}%</td><td>menor al umbral</td></tr>
       <tr><td>% Nacimientos (s/entoradas)</td><td>min ${p.nacimiento}%</td><td>menor al umbral</td></tr>
       <tr><td>% Destete (s/entoradas)</td><td>min ${p.destete}%</td><td>menor al umbral</td></tr>
-      <tr><td>Kg/animal (s/entoradas)</td><td>min ${p.kgAnimal}kg</td><td>menor al umbral</td></tr>
+      <tr><td>Kg/vaca entorada (s/entoradas)</td><td>min ${p.kgAnimal}kg</td><td>menor al umbral</td></tr>
+      <tr><td>Kg/ternero destetado (promedio)</td><td>min ${p.kgTernero}kg</td><td>menor al umbral</td></tr>
       <tr><td>% Cut (s/entoradas)</td><td>max ${p.cut}%</td><td>supera el umbral</td></tr>
       <tr><td>% Vacías (descarte + 2da op., s/entoradas)</td><td>max ${p.vacias}%</td><td>supera el umbral</td></tr>
       <tr><td>% Descarte (s/entoradas)</td><td>max ${p.descarte}%</td><td>supera el umbral</td></tr>
@@ -3068,7 +3075,7 @@ window.delIatf=async function(id){
 window.updPar=function(k,v){
   state.par[k]=+v;
   const el=document.getElementById("rv_"+k);
-  if(el)el.textContent=v+(k==="kgAnimal"?" kg":"%");
+  if(el)el.textContent=v+(k==="kgAnimal"||k==="kgTernero"?" kg":"%");
 };
 window.editMovBtn=function(id){state.editMov=state.mov[id];render();};
 // ── Alertas: desplegables (solo el título a la vista) y con varios detalles ──
