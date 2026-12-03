@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.02-e";
+window.APP_VERSION="2026.12.03-a";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -1179,6 +1179,43 @@ function imprimirTarjetas(cards){
       <div style="text-align:right"><div style="font-size:11px;color:#555">${hoy}</div><button class="solo-pantalla" onclick="window.print()" style="padding:8px 14px;font-size:13px;margin-top:6px;cursor:pointer">🖨️ Imprimir / Guardar PDF</button><div class="solo-pantalla" style="font-size:10px;color:#777;margin-top:4px">Si la tabla es ancha, elegí orientación horizontal.</div></div>
     </div>${limpio}</body></html>`); w.document.close();
 }
+// ══════════ CARAVANEO: stock vs animales con ficha (caravaneados), por campo, categoría y ciclo ══════════
+// Solo lectura. "Stock" sale de los movimientos; "Con caravana" son las fichas activas de Animales. Vacas y Toros van sin ciclo.
+function stockCaravaneoFilas(fil,f){
+  const R={}; const sinC=c=>SC_SIN_CICLO.includes(c);
+  const fila=(campo,cat,ci)=>{ const k=campo+"|"+cat+"|"+ci; return (R[k]=R[k]||{campo,cat,ciclo:ci,stock:0,con:0,orig:{}}); };
+  for(const m of fil){ if(!m||!m.campo||!m.cat)continue; fila(m.campo,m.cat,sinC(m.cat)?"":(String(m.ciclo||"").trim()||"(sin ciclo)")).stock+=(m.tipo==="ingreso"?1:-1)*(+m.cant||0); }
+  for(const a of Object.values(state.animales||{})){ if(!a||(a.estado||"activo")!=="activo"||!a.campo||!a.cat)continue; if(f.campo&&a.campo!==f.campo)continue; if(f.cat&&a.cat!==f.cat)continue;
+    const r=fila(a.campo,a.cat,sinC(a.cat)?"":(String(a.ciclo||"").trim()||"(sin ciclo)")); r.con++; const o=(a.origenNombre||"").trim()||"(sin dato)"; r.orig[o]=(r.orig[o]||0)+1; }
+  const ic=c=>{ const i=CATS.indexOf(c); return i<0?99:i; };
+  return Object.values(R).filter(r=>r.stock!==0||r.con!==0).sort((a,b)=>a.campo.localeCompare(b.campo)||ic(a.cat)-ic(b.cat)||String(a.ciclo).localeCompare(String(b.ciclo)));
+}
+function stockCaravaneoHtml(fil,f){
+  const ab=state.stockCvAb!==false; const filas=stockCaravaneoFilas(fil,f); if(!filas.length)return "";
+  const tS=filas.reduce((s,r)=>s+r.stock,0), tC=filas.reduce((s,r)=>s+r.con,0); const adm=esAdmin(); const q=x=>h(x).replace(/'/g,"\\'");
+  const origTxt=o=>Object.keys(o).sort((a,b)=>o[b]-o[a]||a.localeCompare(b)).map(k=>`${h(k)}: <strong>${o[k]}</strong>`).join(" · ");
+  const sinTd=(st,con)=>{ const d=st-con; return `<td style="text-align:center;font-weight:800;color:${d>0?"#a04a00":d<0?"#b00020":"#2d7a2d"}">${d}${st<0?` <span class="km" style="color:#b00020;font-weight:400">(stock negativo: ciclo mal anotado en un movimiento)</span>`:d<0?` <span class="km" style="color:#b00020;font-weight:400">(${-d} ficha${d<-1?"s":""} de más que el stock)</span>`:""}</td>`; };
+  const pct=(con,st)=>st>0?Math.round(con/st*100)+"%":"—";
+  const conTd=r=>`<td style="text-align:center;font-weight:800">${adm&&r.con>0?`<span title="Ver estas ${r.con} caravanas en Animales" onclick="stockCvVer('${q(r.campo)}','${q(r.cat)}','${q(r.ciclo)}')" style="cursor:pointer;text-decoration:underline dotted">${r.con}</span>`:r.con}</td>`;
+  const cps=ordenarCampos([...new Set(filas.map(r=>r.campo))],c=>filas.filter(r=>r.campo===c).reduce((s,r)=>s+r.stock,0));
+  const cats=[...CATS.filter(c=>filas.some(r=>r.cat===c)),...[...new Set(filas.map(r=>r.cat))].filter(c=>!CATS.includes(c))];
+  const sumO=l=>{ const o={}; for(const r of l)for(const k of Object.keys(r.orig))o[k]=(o[k]||0)+r.orig[k]; return o; };
+  return `<div class="card" style="border-top:4px solid #2a7a7a">
+  <h2 style="cursor:pointer;user-select:none;margin:0" onclick="setFStockCvAb()">${ab?"▼":"▶"} 🏷️ Caravaneo <span class="bc" style="background:#dff0f0;color:#1e5a5a;font-size:.8rem;vertical-align:middle">${tC} con caravana de ${tS} · faltan ${Math.max(0,tS-tC)}</span></h2>
+  ${!ab?"":`<p class="hint"><strong>Stock</strong> sale de los movimientos${f.hasta?" al "+f.hasta.split("-").reverse().join("/"):""}. <strong>Con caravana</strong> son los animales activos que tienen ficha en Animales, hoy. <strong>Origen</strong> es de dónde vino cada animal según su ficha (campo de nacimiento o de traslado, vendedor…). Vacas y Toros van sin ciclo.${adm?" Tocando la cantidad con caravana se abre el listado de esas caravanas.":""}</p>
+  ${cps.map(campo=>{ const li=filas.filter(r=>r.campo===campo); const s1=li.reduce((s,r)=>s+r.stock,0), c1=li.reduce((s,r)=>s+r.con,0);
+    return `<h3 style="margin:.9rem 0 .3rem;color:#2d4a1e">🏡 ${h(campo)} <span class="km" style="font-weight:400">— ${c1} con caravana de ${s1}</span></h3><div class="tw"><table><thead><tr><th>Categoría</th><th>Ciclo</th><th style="text-align:center">Stock</th><th style="text-align:center">Con caravana</th><th style="text-align:center">Sin caravanear</th><th style="text-align:center">% caravaneado</th><th>Origen de las caravaneadas</th></tr></thead><tbody>
+    ${li.map(r=>`<tr><td><strong>${h(r.cat)}</strong></td><td>${r.ciclo?h(r.ciclo):`<span style="color:#bbb">—</span>`}</td><td style="text-align:center;font-weight:700">${r.stock}</td>${conTd(r)}${sinTd(r.stock,r.con)}<td style="text-align:center">${pct(r.con,r.stock)}</td><td class="km">${origTxt(r.orig)}</td></tr>`).join("")}
+    <tr style="background:#ede8dc;font-weight:700"><td colspan="2">TOTAL ${h(campo)}</td><td style="text-align:center">${s1}</td><td style="text-align:center">${c1}</td>${sinTd(s1,c1)}<td style="text-align:center">${pct(c1,s1)}</td><td class="km">${origTxt(sumO(li))}</td></tr></tbody></table></div>`; }).join("")}
+  ${cps.length>1?`<h3 style="margin:1.2rem 0 .3rem;color:#2d4a1e">🌐 Total por categoría (todos los campos)</h3><div class="tw"><table><thead><tr><th>Categoría</th><th>Ciclo</th><th style="text-align:center">Stock</th><th style="text-align:center">Con caravana</th><th style="text-align:center">Sin caravanear</th><th style="text-align:center">% caravaneado</th><th>Origen de las caravaneadas</th></tr></thead><tbody>
+    ${cats.map(cat=>{ const lc=filas.filter(r=>r.cat===cat); const cic=[...new Set(lc.map(r=>r.ciclo))].sort(); const s1=lc.reduce((s,r)=>s+r.stock,0), c1=lc.reduce((s,r)=>s+r.con,0);
+      return `<tr style="background:#f3efe6;font-weight:700"><td><strong>${h(cat)}</strong></td><td>${cic.length>1?`<span class="km">todos los ciclos</span>`:cic[0]?h(cic[0]):`<span style="color:#bbb">—</span>`}</td><td style="text-align:center">${s1}</td><td style="text-align:center">${c1}</td>${sinTd(s1,c1)}<td style="text-align:center">${pct(c1,s1)}</td><td class="km">${origTxt(sumO(lc))}</td></tr>`+(cic.length>1?cic.map(ci=>{ const l2=lc.filter(r=>r.ciclo===ci); const s2=l2.reduce((s,r)=>s+r.stock,0), c2=l2.reduce((s,r)=>s+r.con,0); return `<tr><td style="padding-left:1.6rem;color:#555">↳ ${h(cat)}</td><td>${ci?h(ci):"—"}</td><td style="text-align:center">${s2}</td><td style="text-align:center">${c2}</td>${sinTd(s2,c2)}<td style="text-align:center">${pct(c2,s2)}</td><td class="km">${origTxt(sumO(l2))}</td></tr>`; }).join(""):""); }).join("")}
+    <tr style="background:#2d4a1e;color:#fff;font-weight:800"><td colspan="2">TOTAL GENERAL</td><td style="text-align:center">${tS}</td><td style="text-align:center">${tC}</td><td style="text-align:center">${tS-tC}</td><td style="text-align:center">${pct(tC,tS)}</td><td></td></tr></tbody></table></div>`:""}`}
+</div>`;
+}
+window.setFStockCvAb=function(){ state.stockCvAb=state.stockCvAb===false; render(); };
+// Desde el Caravaneo: abre Animales con el listado filtrado por ese campo, categoría y ciclo
+window.stockCvVer=function(campo,cat,ciclo){ state.filtAnim={...state.filtAnim,buscar:"",campo,cat,ciclo:ciclo&&ciclo!=="(sin ciclo)"?ciclo:"",sexo:"",raza:"",origen:"",estado:"activo"}; state.tab=1; render(); setTimeout(()=>{ const el=[...document.querySelectorAll("h2")].find(x=>/Listado \(/.test(x.textContent)); if(el)el.scrollIntoView({block:"start"}); },60); toast("Caravanas de "+campo+" · "+cat+(ciclo?" · "+ciclo:"")); };
 // ══════════ COMPARACIÓN DE STOCK: Real (recuento) · Oficina (app) · SENASA ══════════
 // Oficina sale sola de los movimientos (igual que el resto del Stock). Real y SENASA se cargan a mano. No modifica stock, movimientos ni Productivo.
 const SC_SIN_CICLO=["Vacas","Toros"];
@@ -1328,6 +1365,7 @@ function renderStock(){
 </div>
 ${campos2.length===0?`<div class="card"><p class="empty">Sin datos.</p></div>`:`
 ${stockPorCicloHtml(fil,f)}
+${stockCaravaneoHtml(fil,f)}
 ${stockCompHtml(fil,f)}
 ${(()=>{
   // ── RESUMEN GENERAL TOTAL ──
