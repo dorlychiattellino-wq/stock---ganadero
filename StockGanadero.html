@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.03-a";
+window.APP_VERSION="2026.12.10-a";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -252,6 +252,8 @@ const ACT_CALC = [...ACT_PROTEGIDAS,"Preñez","Vacias","Cut","Descarte","2da opo
 const PADRE_ESTADO = {"Cut":"Preñez","2da oportunidad":"Vacias","Descarte":"Vacias"}; // Cut ⊂ Preñez · 2da y Descarte ⊂ Vacías
 const SALIDAS_ESTADO = ["Baja","Selección a IATF"];
 const VACIAS_TR_DESDE = "2026-10-01";
+const BAJA_PADRE_DESDE = "2026-11-24"; // desde esta fecha, la Baja de un sub-estado (Cut, Descarte, 2da) descuenta también del estado que lo contiene (Preñez / Vacías). Las anteriores quedan como estaban (se cargaban aparte)
+function salidaTocaPadre(c){ return c.ceDestino==="Baja"&&(c.fecha||"")>=BAJA_PADRE_DESDE; }
 // Cambios de categoría propios del Stock Reproductivo: restan de la categoría de origen y suman a la de destino, en el mismo campo, estado y ciclo.
 // No son actividades: el Productivo, el Stock y los movimientos no los ven.
 function repCatAjuste(campo,cat,estado,okCiclo,hasta){ let t=0; for(const x of Object.values(state.repCat||{})){ if(!x||x.campo!==campo||!okCiclo(x.ciclo)||(hasta&&x.fecha&&x.fecha>hasta))continue; const n=+((x.cant||{})[estado])||0; if(!n)continue; if(x.desde===cat)t-=n; if(x.hacia===cat)t+=n; } return t; }
@@ -262,7 +264,7 @@ function saldoEstado(campo,cat,ciclo,estado,excluirId){
     if(estado==="Preñez")m=t.trPre||0; else if(estado==="Cut")m=t.trCut||0; else if(estado==="2da oportunidad")m=t.trSeg||0; else if(estado==="Descarte")m=t.trDsc||0; else if(estado==="Vacias"&&(t.fecha||"")>=VACIAS_TR_DESDE)m=(t.trSeg||0)+(t.trDsc||0);
     if(m>0){ if(t.campo===campo)total-=m; if(t.trDestino===campo)total+=m; } } }
   for(const c of A.filter(a=>a.tipo==="Cambio de estado"&&a.campo===campo)){ const n=c.ceCant||0,o=c.ceOrigen,d=c.ceDestino; const po=PADRE_ESTADO[o],pd=PADRE_ESTADO[d];
-    if(o===estado&&o!==pd)total-=n; if(d===estado&&d!==po)total+=n; if(po===estado&&po!==d&&po!==pd&&!SALIDAS_ESTADO.includes(d))total-=n; if(pd===estado&&pd!==o&&pd!==po)total+=n; }
+    if(o===estado&&o!==pd)total-=n; if(d===estado&&d!==po)total+=n; if(po===estado&&po!==d&&po!==pd&&(!SALIDAS_ESTADO.includes(d)||salidaTocaPadre(c)))total-=n; if(pd===estado&&pd!==o&&pd!==po)total+=n; }
   total+=repCatAjuste(campo,cat,estado,c=>!ciclo||c===ciclo,null);
   return total;
 } // desde esta fecha, el traslado de rodeo también mueve Vacías (antes se cargaba el ajuste a mano) // salidas: se descuentan del sub-estado; del padre solo si se carga aparte (como siempre)
@@ -1654,7 +1656,7 @@ function renderStockRep(){
       // Entra al destino (salvo que el destino sea el padre del origen: ya estaba contado ahi, ej Cut→Preñez)
       if(d===estado && d!==po) total+=n;
       // Sale tambien del padre del origen si pasa a otra familia (ej Cut→Vacias resta de Preñez). Las salidas (Baja, Selección a IATF) NO tocan al padre: se cargan aparte si corresponde
-      if(po===estado && po!==d && po!==pd && !SALIDAS_ESTADO.includes(d)) total-=n;
+      if(po===estado && po!==d && po!==pd && (!SALIDAS_ESTADO.includes(d)||salidaTocaPadre(c))) total-=n;
       // Entra tambien al padre del destino si viene de otra familia (ej Preñez→Descarte suma a Vacias)
       if(pd===estado && pd!==o && pd!==po) total+=n;
     }
