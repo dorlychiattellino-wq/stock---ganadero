@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.12-d";
+window.APP_VERSION="2026.12.12-e";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -4908,7 +4908,7 @@ function mgDefaults(){ return {v2:true,on:true,cfg:true,modo:"",fecha:hoyISO(),c
   trDestino:"",trMov:true,ceDest:"",ceMotivo:"(sin motivo especial)",ceNota:"",
   altaCat:"Terneros",raza:"",padre:"",altaMadre:"",altaToroSel:false,_toroId:null,
   animal:null,nuevoEID:"",peso:"",tactoRes:"",estRepSel:"",ceDestAnim:"",panel:"",extra:false,bajaOpen:false,
-  grupo:[],log:[],loteIds:[],sesionId:uid()}; }
+  grupo:[],log:[],loteIds:[],cambios:[],cola:[],sesionId:uid()}; }
 function MG(){ if(!state.manga||!state.manga.v2)state.manga=mgDefaults(); return state.manga; }
 window.mangaVerTodos=function(){ const M=MG(); M.logTodos=!M.logTodos; render(); };
 window.mangaDupAdemas=function(){ const M=MG(); M.dupAviso=false; M.dupOk=true; render(); };
@@ -4947,6 +4947,7 @@ function renderManga(){
   ${!M.cfg?mangaColaHtml(M):""}
   ${!M.cfg?`<div style="display:flex;gap:.5rem;margin-bottom:.7rem;align-items:stretch"><input id="bl_eid" inputmode="none" autocomplete="off" placeholder="👉 Pasá el bastón" onblur="this.setAttribute('inputmode','none')" onchange="if(this.isConnected){const v=this.value;this.value='';if(!(/^[0-9]{1,14}$/.test(v)&&window.blEsBaston&&blEsBaston()))setFAnimBaston(v);}" oninput="if(this.value.replace(/\\D/g,'').length>=15){const v=this.value;this.value='';setFAnimBaston(v);}" style="flex:1;box-sizing:border-box;border:3px solid #e08a20;border-radius:12px;padding:1rem;font-size:1.4rem;font-family:monospace;background:#fff"/><button onclick="mangaEscribir()" title="Escribir la caravana a mano" style="${BTN_G};flex:0 0 auto;padding:.6rem 1rem;font-size:1.1rem">⌨️ Escribir</button></div>`:""}
   ${!M.cfg?(M.nuevoEID?renderMangaAlta(M):a?renderMangaAnimal(M,a):`<div style="background:#fff;border-radius:12px;padding:1.2rem;border:2px dashed #e0c090;text-align:center;color:#8a6030;font-size:1.15rem">Esperando que pase el próximo animal…${M.auto?"<br><span style='font-size:.9rem'>⚡ Modo automático: cada caravana conocida se registra sola. Solo frena en animales nuevos"+(M.pesar||M.tipos.includes("Tacto")?" y cuando hay que cargar peso o resultado":"")+".</span>":""}</div>`):""}
+  ${cambiosHtml(M.cambios,"Cambios hechos hoy en fichas que ya existían")}
   ${M.log.length?`<div style="margin-top:.8rem"><div style="display:flex;justify-content:space-between;align-items:center"><strong style="color:#7a4010">Registrados hoy (${M.log.length})</strong><button class="bs" style="padding:.3rem .6rem" onclick="mangaVerTodos()">${M.logTodos?"Ver solo los últimos":"Ver todos"}</button></div><div class="tw"><table><thead><tr><th>Animal</th><th>Qué se registró</th><th></th></tr></thead><tbody>
     ${M.log.slice(M.logTodos?0:-5).reverse().map((l,i)=>`<tr><td><strong style="font-size:1rem">${h(l.nombre)}</strong></td><td>${h(l.txt)}</td><td style="white-space:nowrap"><button class="bs" style="padding:.4rem .7rem" onclick="mangaEditar(${M.log.length-1-i})">✏️ Editar</button> <button class="bs" style="padding:.4rem .7rem" onclick="mangaDeshacer(${M.log.length-1-i})">↩️ Deshacer</button></td></tr>`).join("")}</tbody></table></div></div>`:""}
 </div>`;
@@ -5284,9 +5285,9 @@ window.mangaOverReset=function(){ const M=MG(); M.over=null; M.ult=null; render(
 window.mangaTacto=function(v){ MG().tactoRes=v; render(); };
 window.mangaBaja=function(v){ const M=MG(); M.bajaOpen=v!==false; M.extra=false; render(); };
 window.mangaTogToro=function(id){ const M=MG(); M.torosEntore=[...(M.torosEntore||[])]; const i=M.torosEntore.indexOf(id); if(i>=0)M.torosEntore.splice(i,1); else M.torosEntore.push(id); render(); };
-window.mangaSexoRapido=async function(cat){ const M=MG(); const a=M.animal?state.animales[M.animal]:null; if(!a||a.cat===cat)return; const n={...a,cat,sexo:sexoDeCat(cat),modificado:hoyISO()}; state.animales[a.key]=n; await set(ref(db,"animales/"+a.key),n); toast("✔ "+nombreAnimal(n)+" → "+cat); render(); };
-window.mangaRazaRapida=async function(r){ const M=MG(); r=String(r||"").trim(); if(!r)return; M.raza=r; M.panel=""; const a=M.animal?state.animales[M.animal]:null; if(a&&a.raza!==r){ const n={...a,raza:r,modificado:hoyISO()}; state.animales[a.key]=n; await set(ref(db,"animales/"+a.key),n); toast("✔ "+nombreAnimal(n)+" · "+r); } render(); };
-window.mangaPadreRapido=async function(n){ const M=MG(); n=String(n||"").trim(); M.padre=n; M.panel=""; const a=M.animal?state.animales[M.animal]:null; if(a&&(a.padre||"")!==n){ const x={...a,padre:n,modificado:hoyISO()}; state.animales[a.key]=x; await set(ref(db,"animales/"+a.key),x); toast("✔ "+nombreAnimal(x)+(n?" · padre "+n:" · sin padre")); } render(); };
+window.mangaSexoRapido=async function(cat){ const M=MG(); const a=M.animal?state.animales[M.animal]:null; if(!a||a.cat===cat)return; const n={...a,cat,sexo:sexoDeCat(cat),modificado:hoyISO()}; state.animales[a.key]=n; await set(ref(db,"animales/"+a.key),n); mangaAnotarCambio(M,a,"cat",a.cat,cat); toast("✔ "+nombreAnimal(n)+" → "+cat); render(); };
+window.mangaRazaRapida=async function(r){ const M=MG(); r=String(r||"").trim(); if(!r)return; M.raza=r; M.panel=""; const a=M.animal?state.animales[M.animal]:null; if(a&&a.raza!==r){ const n={...a,raza:r,modificado:hoyISO()}; state.animales[a.key]=n; await set(ref(db,"animales/"+a.key),n); mangaAnotarCambio(M,a,"raza",a.raza||"",r); toast("✔ "+nombreAnimal(n)+" · "+r); } render(); };
+window.mangaPadreRapido=async function(n){ const M=MG(); n=String(n||"").trim(); M.padre=n; M.panel=""; const a=M.animal?state.animales[M.animal]:null; if(a&&(a.padre||"")!==n){ const x={...a,padre:n,modificado:hoyISO()}; state.animales[a.key]=x; await set(ref(db,"animales/"+a.key),x); mangaAnotarCambio(M,a,"padre",a.padre||"",n); toast("✔ "+nombreAnimal(x)+(n?" · padre "+n:" · sin padre")); } render(); };
 window.mangaPadreSugerir=function(){ const M=MG(); const a=M.animal?state.animales[M.animal]:null; if(!a)return; const s=sugerirPadre({...a,fechaNac:a.fechaNac||M.fecha}); if(s.txt)mangaPadreRapido(s.txt); else alert(s.motivo); };
 
 // ══════════════════ BALANZA HOOK ST ONE por Bluetooth (Web Bluetooth / BLE) ══════════════════
@@ -5559,8 +5560,9 @@ function sesionDetalleHtml(x){
   const orden=[], por={}; for(const l of x.log){ if(!l||!l.key)continue; if(!por[l.key]){ por[l.key]={key:l.key,nombre:l.nombre,alta:false,peso:"",txt:[]}; orden.push(l.key); } const g=por[l.key]; if(l.alta)g.alta=true; else { if(l.peso)g.peso=l.peso; g.txt.push(l.txt||""); } }
   const sinAlta=orden.filter(k=>!por[k].alta).length;
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.3rem"><span><strong style="color:#2d4a1e">Detalle por animal — ${fmtF(x.fecha)} ${h(x.campo||"")} (${orden.length})</strong><br><span style="font-size:.82rem">${(()=>{ const c={}; for(const k of orden){ const an=state.animales[k]; const n=an?an.cat||"(sin categoría)":"⚠️ sin ficha"; c[n]=(c[n]||0)+1; } return Object.keys(c).sort().map(n=>h(n)+": <strong>"+c[n]+"</strong>").join(" · "); })()}</span></span><span><button class="bp" style="padding:.3rem .7rem;font-size:.82rem" onclick="sesionCambiarCat('${x.id}')">🔁 Corregir categoría</button> <button class="bs" style="padding:.3rem .7rem;font-size:.82rem" onclick="sesionDet('${x.id}')">✖ Cerrar detalle</button></span></div>
+  ${cambiosHtml(x.cambios,"Cambios hechos en este trabajo a fichas que ya existían")}
   <div style="max-height:460px;overflow:auto;border:1px solid #d8d0c0;border-radius:6px"><table style="font-size:.8rem;width:100%"><thead><tr><th>#</th><th>Caravana</th><th>Categoría (ficha)</th><th>Campo</th><th>Peso</th><th>Ficha</th><th>Qué se registró</th></tr></thead><tbody>
-  ${orden.map((k,i)=>{ const g=por[k]; const an=state.animales[k]; return `<tr style="${g.alta?"":"background:#fff4d6"}"><td>${i+1}</td><td style="font-family:monospace;white-space:nowrap"><strong>${h(an?(an.visual||eidCorto(an.caravana)||k):(g.nombre||k))}</strong></td><td><strong>${h(an?an.cat||"":"(sin ficha)")}</strong></td><td style="white-space:nowrap">${h(an?an.campo||"":"")}</td><td style="white-space:nowrap">${g.peso?h(g.peso)+" kg":"—"}</td><td style="white-space:nowrap">${g.alta?"🆕 alta ese día":"⚠️ ya tenía ficha"}</td><td class="km">${h(g.txt.join(" | "))}</td></tr>`; }).join("")}
+  ${orden.map((k,i)=>{ const g=por[k]; const an=state.animales[k]; return `<tr style="${g.alta?"":"background:#fff4d6"}"><td>${i+1}</td><td style="font-family:monospace;white-space:nowrap"><strong>${h(an?(an.visual||eidCorto(an.caravana)||k):(g.nombre||k))}</strong></td><td><strong>${h(an?an.cat||"":"(sin ficha)")}</strong></td><td style="white-space:nowrap">${h(an?an.campo||"":"")}</td><td style="white-space:nowrap">${g.peso?h(g.peso)+" kg":"—"}</td><td style="white-space:nowrap">${g.alta?"🆕 alta ese día":"⚠️ ya tenía ficha"}</td><td class="km">${h(g.txt.join(" | "))}${(x.cambios||[]).filter(c=>c&&c.key===k).map(c=>` <strong style="color:#7a4010">✏️ ${h(c.de||"—")} → ${h(c.a||"—")}</strong>`).join("")}</td></tr>`; }).join("")}
   </tbody></table></div>${sinAlta?`<div class="km" style="margin-top:.2rem">Las filas en amarillo (${sinAlta}) son animales que <strong>ya tenían ficha</strong> antes de este trabajo (no pidieron alta).</div>`:""}`;
 }
 window.sesionDet=function(id){ state.sesDet=state.sesDet===id?null:id; render(); };
@@ -5760,6 +5762,17 @@ function mangaColaHtml(M){ const c=M.cola||[]; if(!c.length)return "";
       :`<div style="font-size:1.2rem;font-weight:800">⏳ Lecturas en espera: ${c.map(k=>h(nom(k))).join(" · ")}</div><button style="${B}" onclick="mangaColaSeguir()">▶ Seguir con la siguiente</button>`}
     <button style="${B};background:transparent;color:#fff;border:1.5px solid #fff;font-weight:600;font-size:.9rem" onclick="mangaColaVaciar()">✖ Descartar lo que está en espera</button>
   </div>`; }
+// ── Registro de cambios hechos en la manga a fichas que YA existían (sexo/categoría, raza, padre) ──
+// Queda guardado en el trabajo (ss.cambios) para saber después qué caravanas se corrigieron. No modifica nada por sí mismo.
+const CAMBIO_NOM={cat:"Categoría/sexo",raza:"Raza",padre:"Padre"};
+function mangaAnotarCambio(M,a,campo,de,hasta){ try{
+  if(!a||de===hasta)return; if((M.log||[]).some(l=>l.alta===a.key))return; // dada de alta en este mismo trabajo: no es un cambio sobre algo que ya estaba
+  M.cambios=M.cambios||[]; const e=M.cambios.find(c=>c.key===a.key&&c.campo===campo);
+  if(e){ if(e.de===hasta)M.cambios=M.cambios.filter(c=>c!==e); else e.a=hasta; } // si se vuelve al valor original, se borra la anotación
+  else M.cambios.push({key:a.key,nombre:nombreAnimal(a),campo,de:de||"",a:hasta||"",hora:mangaHora()});
+  guardarSesionManga(); }catch(err){ console.error("mangaAnotarCambio",err); } }
+function cambiosHtml(cambios,titulo){ const c=(cambios||[]).filter(x=>x&&x.key); if(!c.length)return "";
+  return `<div id="mgCambios" style="background:#fff8ee;border:2px solid #e0a050;border-radius:8px;padding:.5rem .8rem;margin:.5rem 0"><strong style="color:#7a4010">✏️ ${h(titulo)} (${c.length})</strong><div style="font-size:.92rem;margin-top:.2rem;line-height:1.6">${c.map(x=>{ const an=state.animales[x.key]; return `<div><strong style="font-family:monospace">${h(an?(an.visual||eidCorto(an.caravana)||x.key):(x.nombre||x.key))}</strong> · ${h(CAMBIO_NOM[x.campo]||x.campo)}: ${h(x.de||"—")} → <strong>${h(x.a||"—")}</strong></div>`; }).join("")}</div></div>`; }
 async function guardarSesionManga(){
   const M=MG(); if(!M.sesionId)M.sesionId=uid();
   if(!M.log.length&&!state.mangaSesiones[M.sesionId])return; // sin nada registrado no se guarda (evita trabajos vacíos)
@@ -5769,7 +5782,7 @@ async function guardarSesionManga(){
   const logS=M.log.map(l=>({key:l.key,nombre:l.nombre,txt:l.txt,ids:l.ids,lote:l.lote,prev:l.prev,tacto:l.tacto||"",estRepSel:l.estRepSel||"",ceDestAnim:l.ceDestAnim||"",peso:l.peso||"",alta:l.alta||null,fecha:l.fecha||M.fecha,...(l.campo2?{campo2:l.campo2}:{}),...(l.catOrig?{catOrig:l.catOrig}:{})}));
   if(prev.aprobado&&mangaRequiereAprobacion()&&JSON.stringify((prev.animales||[]).slice().sort())===JSON.stringify(M.grupo.slice().sort())&&(prev.log||[]).length===M.log.length)return; // ya aprobado y sin cambios reales: no pisar
   if(M.log.length===0&&!prev.id)return; // no guardar trabajos vacíos (solo configurados)
-  const ss={id:M.sesionId,fecha:M.fecha,campo:M.campo||"",campos:M.campos||[],ciclo:M.ciclo||"",modo:M.modo,cfg,log:logS,pendiente:mangaRequiereAprobacion()&&M.log.length>0&&(!prev.aprobado||M.log.length!==(prev.log||[]).length),lote:mangaRequiereAprobacion()?calcularLote(M):(prev.lote||null),aprobado:prev.aprobado||false,aprobadoEn:prev.aprobadoEn||"",aprobadoIds:prev.aprobadoIds||[],rechazado:false,tipos:M.modo==="mov"?[(M.movTipo==="ingreso"?"Ingreso ":"Egreso ")+M.movSub,...M.tipos]:M.tipos,productos:M.productos.map(p=>M.prodDosis[p]?p+" "+M.prodDosis[p]:p),animales:M.grupo,tactos,loteIds:M.loteIds||[],usuario:(state.sesion&&state.sesion.nombre)||"",actualizado:new Date().toISOString()};
+  const ss={id:M.sesionId,fecha:M.fecha,campo:M.campo||"",campos:M.campos||[],ciclo:M.ciclo||"",modo:M.modo,cfg,log:logS,pendiente:mangaRequiereAprobacion()&&M.log.length>0&&(!prev.aprobado||M.log.length!==(prev.log||[]).length),lote:mangaRequiereAprobacion()?calcularLote(M):(prev.lote||null),aprobado:prev.aprobado||false,aprobadoEn:prev.aprobadoEn||"",aprobadoIds:prev.aprobadoIds||[],rechazado:false,tipos:M.modo==="mov"?[(M.movTipo==="ingreso"?"Ingreso ":"Egreso ")+M.movSub,...M.tipos]:M.tipos,productos:M.productos.map(p=>M.prodDosis[p]?p+" "+M.prodDosis[p]:p),animales:M.grupo,tactos,loteIds:M.loteIds||[],cambios:M.cambios||[],usuario:(state.sesion&&state.sesion.nombre)||"",actualizado:new Date().toISOString()};
   const limpio=limpioProfundo(ss); state.mangaSesiones[ss.id]=limpio;
   try{ await set(ref(db,"mangaSesiones/"+ss.id),limpio); }catch(e){ console.error("guardarSesionManga",e); toast("⚠️ No se pudo guardar el trabajo: "+(e&&e.message||e)); }
 }
