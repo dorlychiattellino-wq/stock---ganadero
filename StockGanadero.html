@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.12-b";
+window.APP_VERSION="2026.12.12-d";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -4513,7 +4513,7 @@ function renderLectura(){
     <button class="bs" onclick="irATab(0)">🐂 Ir a la pestaña Manga</button>
   </div>
   <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.7rem">
-    <input id="bl_eid" inputmode="none" autocomplete="off" placeholder="Pasá el bastón o escribí los últimos dígitos" onchange="setFAnimBaston(this.value)" oninput="if(this.value.replace(/\D/g,'').length>=15){setFAnimBaston(this.value);this.value='';}" style="flex:1;min-width:220px;border:2px solid #d0a040;border-radius:8px;padding:.7rem .8rem;font-size:1.1rem;font-family:monospace;background:#fff"/>
+    <input id="bl_eid" inputmode="none" autocomplete="off" placeholder="Pasá el bastón o escribí los últimos dígitos" onchange="if(this.isConnected){const v=this.value;this.value='';if(!(/^[0-9]{1,14}$/.test(v)&&window.blEsBaston&&blEsBaston()))setFAnimBaston(v);}" oninput="if(this.value.replace(/\D/g,'').length>=15){const v=this.value;this.value='';setFAnimBaston(v);}" style="flex:1;min-width:220px;border:2px solid #d0a040;border-radius:8px;padding:.7rem .8rem;font-size:1.1rem;font-family:monospace;background:#fff"/>
     ${("serial" in navigator)?`<button class="bs" onclick="conectarBaston()">${state.serialPort?"🟢 Bastón conectado":"🔌 Conectar bastón (PC)"}</button>`:""}
   </div>
 </div>`;
@@ -4740,11 +4740,25 @@ async function aplicarMovAGrupo(e,refs){
 
 
 // Bastón HID en modo manga: si el foco quedó en un botón (teclado numérico), igual capturamos los dígitos
-(function(){ let buf="", t=null;
+(function(){ let buf="", t=null, tsBuf=0, tsBl=0, blRapido=null; const RAF=400;
+  window.blEsBaston=()=>blRapido===true; // lo que hay en el campo llegó de corrido (bastón): si quedó incompleto no se toma como caravana escrita a mano // RAF: el bastón manda los 15 dígitos de corrido; una pausa mayor es otra lectura
   document.addEventListener("keydown",e=>{
-    if(!state.manga.on)return; const el=document.activeElement;
+    if(!state.manga.on)return; const el=document.activeElement; const ts=e.timeStamp||Date.now();
+    if(el&&el.id==="bl_eid"){ // el campo "Pasá el bastón" sigue recibiendo los dígitos; acá solo se evita que se mezclen dos lecturas
+      if(/^\d$/.test(e.key)){
+        const gap=ts-tsBl;
+        // blRapido: true = todo lo que hay en el campo llegó de corrido (bastón); false = lo escribió una persona; null = un solo dígito, no se sabe
+        if(buf){ if(ts-tsBuf<=RAF){ el.value=buf+el.value; blRapido=true; } buf=""; clearTimeout(t); } // la lectura empezó con el foco fuera del campo: se junta (si es vieja, se descarta)
+        else if(!el.value)blRapido=null;
+        else if(gap>RAF){ if(blRapido===true&&/^\d+$/.test(el.value)&&el.value.length<15){ el.value=""; blRapido=null; } else blRapido=false; } // resto de una lectura incompleta del bastón: no se pega con la nueva
+        else if(gap>120)blRapido=false;
+        else if(blRapido!==false)blRapido=true;
+        tsBl=ts;
+      }
+      return;
+    }
     if(el&&(el.tagName==="INPUT"||el.tagName==="TEXTAREA"||el.tagName==="SELECT"))return;
-    if(/^\d$/.test(e.key)){ buf+=e.key; e.preventDefault(); clearTimeout(t); t=setTimeout(()=>{buf="";},1500); if(buf.length>=15){ procesarLecturaBaston(buf); buf=""; } }
+    if(/^\d$/.test(e.key)){ if(buf&&ts-tsBuf>RAF)buf=""; tsBuf=ts; buf+=e.key; e.preventDefault(); clearTimeout(t); t=setTimeout(()=>{buf="";},1500); if(buf.length>=15){ procesarLecturaBaston(buf); buf=""; } }
     else if(e.key==="Enter"&&buf){ e.preventDefault(); procesarLecturaBaston(buf); buf=""; }
   });
 })();
@@ -4878,7 +4892,7 @@ window.mangaOk=async function(){
   const txt=await registrarAnimal(M,a,{peso:M.peso,tactoRes:M.tactoRes,estRepSel:M.estRepSel,ceDestAnim:M.ceDestAnim,over:M.over});
   { const u=mangaActsDe(M); const igual=JSON.stringify([...u.tipos].sort())===JSON.stringify([...M.tipos].sort())&&JSON.stringify([...u.productos].sort())===JSON.stringify([...M.productos].sort())&&JSON.stringify(u.prodDosis||{})===JSON.stringify(M.prodDosis||{}); M.ult=igual?null:{tipos:[...u.tipos],productos:[...u.productos],prodDosis:{...(u.prodDosis||{})}}; }
   await sincronizarLote(M); toast("✔ "+nombreAnimal(a)+": "+txt);
-  M.animal=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.over=null; M.panel=""; M.extra=M.bajaOpen=false; render(); mangaScrollArriba(); enfocar("bl_eid"); guardarSesionManga();
+  M.animal=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.over=null; M.panel=""; M.extra=M.bajaOpen=false; render(); mangaScrollArriba(); enfocar("bl_eid"); guardarSesionManga(); mangaSiguienteCola();
 };
 
 
@@ -4915,6 +4929,7 @@ function renderManga(){
 <div class="card" style="background:#fff3e0;border:3px solid #e08a20;padding:.9rem">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem">
     <h2 style="color:#7a4010;margin:0;font-size:1.5rem;display:flex;align-items:center;gap:.8rem">🐂 MANGA <span style="background:#2d4a1e;color:#fff;border-radius:12px;padding:.2rem .9rem;font-size:1.6rem;font-weight:800" title="Animales distintos registrados hoy">${M.grupo.length}</span><span style="font-size:.85rem;font-weight:400;color:#8a6030">animales hoy${M.repetidas?` · <span style="color:#c82010">${M.repetidas} repetida${M.repetidas>1?"s":""} ignorada${M.repetidas>1?"s":""}</span>`:""}</span></h2>
+    ${mangaPorCatHtml(M)}
     <div style="display:flex;gap:.4rem;flex-wrap:wrap">
       ${!M.cfg?`<button style="${M.auto?"background:#e08a20;color:#fff;border:none;":"background:#fff;color:#7a4010;border:2px solid #e08a20;"}${BIG};flex:0 0 auto;padding:.6rem 1rem" onclick="mangaAuto()">⚡ Automático: ${M.auto?"SÍ":"NO"}</button>`:""}
       ${!M.cfg?`<button style="${M.faltOpen?BTN_V:BTN_G};flex:0 0 auto;padding:.6rem 1rem" onclick="mangaFalt()">🔍 ¿Quién falta?</button>`:""}
@@ -4929,7 +4944,8 @@ function renderManga(){
   ${!M.cfg?renderMangaSel(M):""}
   ${!M.cfg?renderEstadoDisp(M):""}
   ${!M.cfg&&M.pesar?renderPanelBalanza(M):""}
-  ${!M.cfg?`<div style="display:flex;gap:.5rem;margin-bottom:.7rem;align-items:stretch"><input id="bl_eid" inputmode="none" autocomplete="off" placeholder="👉 Pasá el bastón" onblur="this.setAttribute('inputmode','none')" onchange="setFAnimBaston(this.value)" oninput="if(this.value.replace(/\\D/g,'').length>=15){setFAnimBaston(this.value);this.value='';}" style="flex:1;box-sizing:border-box;border:3px solid #e08a20;border-radius:12px;padding:1rem;font-size:1.4rem;font-family:monospace;background:#fff"/><button onclick="mangaEscribir()" title="Escribir la caravana a mano" style="${BTN_G};flex:0 0 auto;padding:.6rem 1rem;font-size:1.1rem">⌨️ Escribir</button></div>`:""}
+  ${!M.cfg?mangaColaHtml(M):""}
+  ${!M.cfg?`<div style="display:flex;gap:.5rem;margin-bottom:.7rem;align-items:stretch"><input id="bl_eid" inputmode="none" autocomplete="off" placeholder="👉 Pasá el bastón" onblur="this.setAttribute('inputmode','none')" onchange="if(this.isConnected){const v=this.value;this.value='';if(!(/^[0-9]{1,14}$/.test(v)&&window.blEsBaston&&blEsBaston()))setFAnimBaston(v);}" oninput="if(this.value.replace(/\\D/g,'').length>=15){const v=this.value;this.value='';setFAnimBaston(v);}" style="flex:1;box-sizing:border-box;border:3px solid #e08a20;border-radius:12px;padding:1rem;font-size:1.4rem;font-family:monospace;background:#fff"/><button onclick="mangaEscribir()" title="Escribir la caravana a mano" style="${BTN_G};flex:0 0 auto;padding:.6rem 1rem;font-size:1.1rem">⌨️ Escribir</button></div>`:""}
   ${!M.cfg?(M.nuevoEID?renderMangaAlta(M):a?renderMangaAnimal(M,a):`<div style="background:#fff;border-radius:12px;padding:1.2rem;border:2px dashed #e0c090;text-align:center;color:#8a6030;font-size:1.15rem">Esperando que pase el próximo animal…${M.auto?"<br><span style='font-size:.9rem'>⚡ Modo automático: cada caravana conocida se registra sola. Solo frena en animales nuevos"+(M.pesar||M.tipos.includes("Tacto")?" y cuando hay que cargar peso o resultado":"")+".</span>":""}</div>`):""}
   ${M.log.length?`<div style="margin-top:.8rem"><div style="display:flex;justify-content:space-between;align-items:center"><strong style="color:#7a4010">Registrados hoy (${M.log.length})</strong><button class="bs" style="padding:.3rem .6rem" onclick="mangaVerTodos()">${M.logTodos?"Ver solo los últimos":"Ver todos"}</button></div><div class="tw"><table><thead><tr><th>Animal</th><th>Qué se registró</th><th></th></tr></thead><tbody>
     ${M.log.slice(M.logTodos?0:-5).reverse().map((l,i)=>`<tr><td><strong style="font-size:1rem">${h(l.nombre)}</strong></td><td>${h(l.txt)}</td><td style="white-space:nowrap"><button class="bs" style="padding:.4rem .7rem" onclick="mangaEditar(${M.log.length-1-i})">✏️ Editar</button> <button class="bs" style="padding:.4rem .7rem" onclick="mangaDeshacer(${M.log.length-1-i})">↩️ Deshacer</button></td></tr>`).join("")}</tbody></table></div></div>`:""}
@@ -5174,6 +5190,9 @@ function renderEstadoDisp(M){
   </div>`;
 }
 function statsPesaje(M){ const ps=M.log.map(l=>parseFloat(l.peso)).filter(v=>v>0); const n=ps.length; const tot=ps.reduce((a,b)=>a+b,0); return {n,tot,prom:n?tot/n:0,min:n?Math.min(...ps):0,max:n?Math.max(...ps):0}; }
+// Contador en vivo por categoría (en cualquier trabajo): animales distintos que ya pasaron, según la categoría actual de su ficha
+function mangaPorCat(M){ const g={}; for(const k of (M.grupo||[])){ const an=state.animales[k]; const c=(an&&an.cat)||"(sin ficha)"; g[c]=(g[c]||0)+1; } return Object.keys(g).sort((a,b)=>{ const ia=CATS.indexOf(a), ib=CATS.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib); }).map(c=>[c,g[c]]); }
+function mangaPorCatHtml(M){ const l=mangaPorCat(M); if(!l.length)return ""; return `<div id="mgPorCat" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;flex:1 1 100%">${l.map(([c,n])=>`<span style="background:#fff;border:2px solid #2d4a1e;border-radius:10px;padding:.25rem .7rem;font-size:1.05rem;color:#2d4a1e">${h(c)} <strong style="font-size:1.25rem">${n}</strong></span>`).join("")}</div>`; }
 function statsPesajeCat(M){ const g={}; for(const l of M.log){ const v=parseFloat(l.peso); if(!(v>0))continue; const an=state.animales[l.key]; const c=(an&&an.cat)||"(sin categoría)"; (g[c]=g[c]||[]).push(v); } return Object.keys(g).sort((a,b)=>{ const ia=CATS.indexOf(a), ib=CATS.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib); }).map(c=>{ const ps=g[c]; const tot=ps.reduce((a,b)=>a+b,0); return {cat:c,n:ps.length,tot,prom:tot/ps.length,min:Math.min(...ps),max:Math.max(...ps)}; }); }
 window.mangaTogStatsCat=function(){ const M=MG(); M.statsCat=!M.statsCat; render(); };
 function renderPanelBalanza(M){
@@ -5259,7 +5278,7 @@ window.mangaEscribir=function(){ const el=document.getElementById("bl_eid"); if(
 window.mangaAuto=function(){ const M=MG(); M.auto=!M.auto; if(M.auto&&(M.pesar||M.tipos.includes("Tacto")))toast("⚡ Automático: se frena en cada animal para cargar peso/tacto, pero el resto se registra solo"); render(); enfocar("bl_eid"); };
 window.mangaPanel=function(p){ const M=MG(); M.panel=M.panel===p?"":p; render(); };
 window.mangaKey=function(k){ const M=MG(); if(k==="⌫")M.peso=M.peso.slice(0,-1); else if(k==="."){ if(!M.peso.includes("."))M.peso=(M.peso||"0")+"."; } else if(M.peso.replace(".","").length<5)M.peso+=k; render(); };
-window.mangaCancelar=function(){ const M=MG(); M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.editIdx=null; M.animal=null; M.nuevoEID=""; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=null; M.altaCatSel=""; M._toroId=null; M.altaMadre=""; render(); enfocar("bl_eid"); };
+window.mangaCancelar=function(){ const M=MG(); M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.editIdx=null; M.animal=null; M.nuevoEID=""; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=null; M.altaCatSel=""; M._toroId=null; M.altaMadre=""; render(); enfocar("bl_eid"); mangaSiguienteCola(); };
 window.mangaExtra=function(v){ const M=MG(); M.extra=v!==false; M.bajaOpen=false; render(); };
 window.mangaOverReset=function(){ const M=MG(); M.over=null; M.ult=null; render(); };
 window.mangaTacto=function(v){ MG().tactoRes=v; render(); };
@@ -5373,6 +5392,12 @@ window.balanzaCopiarLog=function(){ const t=balanzaTextoLog(); if(navigator.clip
 function mangaScrollArriba(){ setTimeout(()=>{ const el=document.getElementById("bl_eid"); if(el){ const top=el.getBoundingClientRect().top+window.scrollY-70; window.scrollTo({top:Math.max(0,top),behavior:"smooth"}); } },60); }
 function balanzaTomarSiEstable(){ const M=MG(); if(BAL.estado!=="ok"||!M.pesar||!BAL.autoTomar)return; if(BAL.estable&&BAL.ultimo>=20&&(M.animal||M.nuevoEID)&&!M.peso){ M.peso=String(BAL.ultimo); BAL._tomado=BAL.ultimo; toast("⚖️ "+BAL.ultimo+" kg"); } }
 function mangaLeer(a,eidOrVisual){ const M=MG(); if(M.cfg){ alert("Primero tocá ✔ LISTO, A LA MANGA."); return; }
+  { const enPant=(M.animal&&state.animales[M.animal])?M.animal:(M.nuevoEID||""); const nuevo=a?a.key:String(eidOrVisual||"");
+    if(enPant&&nuevo){
+      if(nuevo===enPant)return; // se releyó el mismo animal que está en pantalla
+      const yaReg=M.animal&&M.grupo.includes(M.animal)&&M.dupAviso&&!M.dupOk&&!Number.isInteger(M.editIdx); // cartel "ya pasó" sin elegir: no hay nada sin guardar
+      if(!yaReg){ M.cola=M.cola||[]; if(!M.cola.includes(nuevo))M.cola.push(nuevo); try{ if(navigator.vibrate)navigator.vibrate([250,120,250]); }catch(e){} render(); mangaScrollArriba(); return; }
+    } }
   M.editIdx=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.recarVisual=""; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=M.ult?JSON.parse(JSON.stringify(M.ult)):null; M.altaCatSel=""; M._toroId=null; M.altaMadre="";
   if(a&&M.grupo.includes(a.key)){ M.repetidas=(M.repetidas||0)+1; M.animal=a.key; M.nuevoEID=""; M.dupAviso=true; render(); mangaScrollArriba(); return; }
   if(a){ M.animal=a.key; M.nuevoEID=""; } else { M.animal=null; M.nuevoEID=eidOrVisual; }
@@ -5722,6 +5747,19 @@ window.mangaAltaRehacer=async function(i){ const M=MG(); const l=M.log[i]; if(!l
   if(!confirm("⚠️ Esto BORRA la ficha de "+l.nombre+" y hay que volver a darla de alta ahora."+(otros?"\n\nEste animal ya tiene "+otros+" registro(s) más en este trabajo (peso, sanidad): quedan cargados, pero sin ficha hasta que le des el alta de nuevo.":"")+"\n\n¿Deshacer el alta?"))return;
   mangaAltaEdCerrar(); const a=state.animales[l.alta]; const eid=a?(a.caravana||a.visual):l.alta; const raza=a?a.raza:""; const madre=a?a.madre:""; M._silencio=true; await mangaDeshacer(i); M._silencio=false; M.dupAviso=false; M.dupOk=false; M.editIdx=null; M.animal=null; M.nuevoEID=eid; if(raza)M.raza=raza; M.altaMadre=madre||""; toast("✏️ Ahora volvé a dar de alta al animal con la categoría correcta"); render(); mangaScrollArriba();
 };
+// ── Lecturas en espera: si se bastonea otro animal antes de registrar el que está en pantalla, no se pierde ninguno ──
+function mangaSiguienteCola(){ const M=MG(); if(!(M.cola&&M.cola.length))return; if((M.animal&&state.animales[M.animal])||M.nuevoEID)return; const eid=M.cola.shift(); setTimeout(()=>procesarLecturaBaston(eid),0); }
+window.mangaColaSeguir=function(){ mangaSiguienteCola(); render(); };
+window.mangaColaVaciar=function(){ const M=MG(); if(!(M.cola&&M.cola.length))return; if(!confirm("¿Descartar "+M.cola.length+" lectura(s) en espera? Esos animales NO quedan registrados: habría que volver a pasarles el bastón."))return; M.cola=[]; render(); };
+function mangaColaHtml(M){ const c=M.cola||[]; if(!c.length)return "";
+  const nom=k=>{ const a=state.animales[k]; return a?nombreAnimal(a):(/^\d{15}$/.test(k)?k.slice(-6)+" (sin ficha)":k); };
+  const aP=M.animal&&state.animales[M.animal]?state.animales[M.animal]:null; const pend=!!aP||!!M.nuevoEID; const act=aP?nombreAnimal(aP):String(M.nuevoEID||"").slice(-6);
+  const B="background:#fff;color:#c82010;border:none;border-radius:8px;padding:.5rem .9rem;font-weight:800;font-size:1rem;cursor:pointer;margin-top:.5rem;margin-right:.4rem";
+  return `<div id="mgCola" style="background:#c82010;color:#fff;border-radius:12px;padding:.8rem 1rem;margin-bottom:.7rem">
+    ${pend?`<div style="font-size:1.3rem;font-weight:800">⚠️ FALTA REGISTRAR A ${h(act)}</div><div style="font-size:1.05rem;margin-top:.2rem">Ya se leyó ${c.length>1?"otras "+c.length+" caravanas":"otra caravana"}: <strong>${c.map(k=>h(nom(k))).join(" · ")}</strong>. No se pierde: ${aP?"tocá <strong>REGISTRAR</strong> (o Saltar) en este animal":"terminá con esta caravana nueva (<strong>dar de alta y REGISTRAR</strong>, o No cargar)"} y la siguiente aparece sola.</div>`
+      :`<div style="font-size:1.2rem;font-weight:800">⏳ Lecturas en espera: ${c.map(k=>h(nom(k))).join(" · ")}</div><button style="${B}" onclick="mangaColaSeguir()">▶ Seguir con la siguiente</button>`}
+    <button style="${B};background:transparent;color:#fff;border:1.5px solid #fff;font-weight:600;font-size:.9rem" onclick="mangaColaVaciar()">✖ Descartar lo que está en espera</button>
+  </div>`; }
 async function guardarSesionManga(){
   const M=MG(); if(!M.sesionId)M.sesionId=uid();
   if(!M.log.length&&!state.mangaSesiones[M.sesionId])return; // sin nada registrado no se guarda (evita trabajos vacíos)
