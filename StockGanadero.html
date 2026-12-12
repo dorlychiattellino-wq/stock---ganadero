@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.10-a";
+window.APP_VERSION="2026.12.12-a";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -557,8 +557,8 @@ function renderPar(){ return renderParBase()+renderPapelera(); }
 function corrSt(){ if(!state.corr)state.corr={campo:"",cats:[],corral:"*",pmin:"",pmax:"",orden:"asc",sel:{},n:"5"}; return state.corr; }
 // última pesada de cada animal + la anterior de OTRA fecha → ADPV del último tramo
 function corrUltPesos(){ const por={}; for(const p of Object.values(state.pesadas||{})){ if(!p||!p.animal||!(p.peso>0))continue; (por[p.animal]=por[p.animal]||[]).push(p); }
-  const m={}; for(const k of Object.keys(por)){ const ps=por[k].sort((a,b)=>((a.fecha||"")+(a.hora||"")).localeCompare((b.fecha||"")+(b.hora||""))); const u=ps[ps.length-1]; const r={peso:+u.peso,fecha:u.fecha,n:ps.length,prev:null,adpv:null,dias:null};
-    for(let x=ps.length-2;x>=0;x--){ const d=diasEntre(ps[x].fecha,u.fecha); if(d>0){ r.prev={peso:+ps[x].peso,fecha:ps[x].fecha}; r.dias=d; r.adpv=(r.peso-r.prev.peso)/d; break; } } m[k]=r; } return m; }
+  const m={}; for(const k of Object.keys(por)){ const ps=por[k].sort((a,b)=>((a.fecha||"")+(a.hora||"")).localeCompare((b.fecha||"")+(b.hora||""))); const u=ps[ps.length-1]; const r={peso:+u.peso,fecha:u.fecha,n:ps.length,prev:null,adpv:null,dias:null,est:u.origen==="estimada"};
+    for(let x=ps.length-2;x>=0;x--){ const d=diasEntre(ps[x].fecha,u.fecha); if(d>0){ r.prev={peso:+ps[x].peso,fecha:ps[x].fecha,est:ps[x].origen==="estimada"}; r.dias=d; r.adpv=(r.peso-r.prev.peso)/d; break; } } m[k]=r; } return m; }
 function corrAnimales(campo){ return Object.values(state.animales||{}).filter(a=>a&&(a.estado||"activo")==="activo"&&a.campo===campo); }
 function corrResumen(lista,up){ const con=lista.filter(a=>up[a.key]); const kg=con.reduce((s,a)=>s+up[a.key].peso,0); const ps=con.map(a=>up[a.key].peso); const ad=con.filter(a=>up[a.key].adpv!==null).map(a=>up[a.key].adpv); return {n:lista.length,pes:con.length,kg,prom:con.length?kg/con.length:0,min:ps.length?Math.min(...ps):0,max:ps.length?Math.max(...ps):0,adN:ad.length,adProm:ad.length?ad.reduce((s,v)=>s+v,0)/ad.length:null}; }
 const corrNum=(v,d)=>(+v||0).toLocaleString("es-AR",{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
@@ -583,9 +583,9 @@ function corrTablaCorrales(campo,up,acciones){ const todos=corrAnimales(campo); 
     ${corrales.map(n=>{ const li=todos.filter(a=>(a.corral||"").trim()===n); return corrFila(`<strong>${h(n)}</strong>`,li,up,`<td class="km">${comp(li)}</td>${acciones?`<td class="ac" style="white-space:nowrap"><button class="bi" title="Ver los animales de este corral en la lista" onclick="setFCorr('corral','${q(n)}')">🔎</button> <button class="bi" title="Cambiar el nombre del corral" onclick="corrRenombrar('${q(n)}')">✏️</button> <button class="bi" title="Deshacer el corral (los animales quedan sin corral)" onclick="corrVaciar('${q(n)}')">🗑️</button></td>`:""}`); }).join("")}
     ${sin.length||!corrales.length?corrFila(`<em>Sin corral</em>`,sin,up,`<td class="km">${comp(sin)}</td>${acciones?`<td class="ac"><button class="bi" title="Ver en la lista" onclick="setFCorr('corral','')">🔎</button></td>`:""}`):""}
     </tbody></table></div>`; }
-function corrFilaAnimal(a,i,up,check){ const u=up[a.key]; return `<tr>${check!==undefined?`<td><input type="checkbox" style="width:20px;height:20px" ${check?"checked":""} onchange="corrSel('${a.key}',this.checked)"/></td>`:""}<td>${i+1}</td><td style="font-family:monospace"><strong>${h(eidCorto(a.caravana)||"—")}</strong></td><td>${h(a.visual||"—")}</td><td>${h(a.cat||"")}</td><td>${h(a.sexo||sexoDeCat(a.cat))}</td><td style="white-space:nowrap">${u?`<strong>${corrNum(u.peso)} kg</strong> <span class="km">${fmtF(u.fecha)}</span>`:"—"}</td><td style="white-space:nowrap">${u&&u.prev?`${corrNum(u.prev.peso)} kg <span class="km">${fmtF(u.prev.fecha)}</span>`:"—"}</td><td style="white-space:nowrap">${u&&u.adpv!==null?`${corrAdpv(u.adpv)} <span class="km">${(u.peso-u.prev.peso>=0?"+":"")+corrNum(u.peso-u.prev.peso)} kg en ${u.dias} d</span>`:"—"}</td><td>${(a.corral||"").trim()?`<strong>${h(a.corral)}</strong>`:`<span class="km">sin corral</span>`}</td></tr>`; }
+function corrFilaAnimal(a,i,up,check){ const u=up[a.key]; return `<tr>${check!==undefined?`<td><input type="checkbox" style="width:20px;height:20px" ${check?"checked":""} onchange="corrSel('${a.key}',this.checked)"/></td>`:""}<td>${i+1}</td><td style="font-family:monospace"><strong>${h(eidCorto(a.caravana)||"—")}</strong></td><td>${h(a.visual||"—")}</td><td>${h(a.cat||"")}</td><td>${h(a.sexo||sexoDeCat(a.cat))}</td><td style="white-space:nowrap">${u?`<strong>${corrNum(u.peso)} kg</strong> <span class="km">${fmtF(u.fecha)}${u.est?" ≈ est.":""}</span>`:"—"}</td><td style="white-space:nowrap">${u&&u.prev?`${corrNum(u.prev.peso)} kg <span class="km">${fmtF(u.prev.fecha)}${u.prev.est?" ≈ est.":""}</span>`:"—"}</td><td style="white-space:nowrap">${u&&u.adpv!==null?`${corrAdpv(u.adpv)} <span class="km">${(u.peso-u.prev.peso>=0?"+":"")+corrNum(u.peso-u.prev.peso)} kg en ${u.dias} d</span>`:"—"}</td><td>${(a.corral||"").trim()?`<strong>${h(a.corral)}</strong>`:`<span class="km">sin corral</span>`}</td></tr>`; }
 const CORR_TH_ANIMAL=`<th>#</th><th>Caravana</th><th>Visual</th><th>Categoría</th><th>Sexo</th><th>Último peso</th><th>Peso anterior</th><th>ADPV (kg/día)</th><th>Corral</th>`;
-const CORR_NOTA_ADPV=`<strong>ADPV</strong> = kilos ganados por día entre las dos últimas pesadas de cada animal (de fechas distintas). Con una sola pesada no hay ADPV.`;
+const CORR_NOTA_ADPV=`<strong>ADPV</strong> = kilos ganados por día entre las dos últimas pesadas de cada animal (de fechas distintas). Con una sola pesada no hay ADPV. "≈ est." = peso estimado (promedio de grupo cargado a mano), no pesada real.`;
 // Vista de operario: solo lectura, sin filtros ni botones
 function renderCorralesLectura(){
   const up=corrUltPesos(); let cs=campos().filter(c=>corrAnimales(c).some(a=>(a.corral||"").trim())); if(!cs.length)return `<div class="card"><h2>🧱 Corrales</h2><p class="hint">Todavía no hay corrales armados.</p></div>`;
@@ -3860,8 +3860,10 @@ ${state.animNuevo?renderNuevoAnimal(clist,razasList):""}
     <div class="br" style="margin:0">
       <button class="bs" onclick="nuevoAnimal()">➕ Nuevo animal</button>
       <button class="bs" onclick="exportarAnimalesCSV()">⬇️ CSV</button>
+      ${esAdmin()?`<button class="bs" onclick="pesEstTog()">⚖️ Pesada estimada al grupo</button>`:""}
     </div>
   </div>
+  ${pesEstHtml(lista,f)}
   <div class="fg" style="margin-top:.8rem">
     <label class="s2">🔍 Buscar (caravana, visual, madre, padre, corral)<input id="an_buscar" value="${h(f.buscar)}" oninput="buscarAnimVivo(this.value)" onchange="setFAnim('buscar',this.value)" placeholder="Ej: 31, 296175 o BT627A180"/></label>
     <label>Campo<select onchange="setFAnim('campo',this.value)">${opts(clist,f.campo,"Todos")}</select></label>
@@ -3959,7 +3961,7 @@ function renderFichaAnimal(a,clist,razasList){
   <div class="tw"><table>
     <thead><tr><th>Fecha</th><th>Hora</th><th>Peso</th><th>Δ kg</th><th>Días</th><th>ADPV tramo</th><th>Origen</th><th></th></tr></thead>
     <tbody>${ps.map((x,i)=>{ const prev=ps[i-1]; const d=prev?diasEntre(prev.fecha,x.fecha):null; const dk=prev?x.peso-prev.peso:null;
-      return `<tr><td>${fmtF(x.fecha)}</td><td class="km">${h((x.hora||"").slice(0,5))}</td><td><strong>${x.peso} kg</strong></td><td>${dk!==null?(dk>=0?"+":"")+dk.toFixed(1):"—"}</td><td>${d!==null?d:"—"}</td><td>${d>0?(dk/d).toFixed(3):"—"}</td><td class="km">${x.tipo==="destete"?"⭐ destete · ":""}${x.origen==="hook"?"Hook · "+h(x.sesion||""):"manual"}</td><td>${esAdmin()?`<button class="bi" onclick="eliminarPesada('${h(x.id)}')">🗑️</button>`:""}</td></tr>`; }).join("")}
+      return `<tr><td>${fmtF(x.fecha)}</td><td class="km">${h((x.hora||"").slice(0,5))}</td><td><strong>${x.peso} kg</strong></td><td>${dk!==null?(dk>=0?"+":"")+dk.toFixed(1):"—"}</td><td>${d!==null?d:"—"}</td><td>${d>0?(dk/d).toFixed(3):"—"}</td><td class="km">${x.tipo==="destete"?"⭐ destete · ":""}${x.origen==="hook"?"Hook · "+h(x.sesion||""):x.origen==="estimada"?"≈ estimada (promedio del grupo)":"manual"}</td><td>${esAdmin()?`<button class="bi" onclick="eliminarPesada('${h(x.id)}')">🗑️</button>`:""}</td></tr>`; }).join("")}
     </tbody></table></div>`}
 
   ${renderEventosFicha(a)}
@@ -4181,6 +4183,39 @@ window.confirmarImportHook=async function(){
 };
 window.cancelarImportHook=function(){ state.importAnim=null; render(); };
 
+// ── Pesada estimada a un grupo (ej. promedio de camión antes de caravanear) ──
+// Solo crea pesadas en las fichas, marcadas origen:"estimada". No toca stock, actividades ni Productivo.
+function pesEstGrupos(){ const g={}; for(const p of Object.values(state.pesadas||{})){ if(!p||p.origen!=="estimada"||!p.grupo)continue; const x=g[p.grupo]=g[p.grupo]||{id:p.grupo,fecha:p.fecha,peso:p.peso,n:0,nota:p.nota||""}; x.n++; } return Object.values(g).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")); }
+function pesEstDestino(keys,fecha){ const act=keys.map(k=>state.animales[k]).filter(a=>a&&(a.estado||"activo")==="activo"); const conF=new Set(Object.values(state.pesadas||{}).filter(p=>p&&p.fecha===fecha&&p.peso>0).map(p=>p.animal)); return {act,van:fecha?act.filter(a=>!conF.has(a.key)):act,ya:fecha?act.filter(a=>conF.has(a.key)).length:0}; }
+function pesEstHtml(lista,f){ state._animLista=lista.map(a=>a.key); const E=state.pesEst; if(!esAdmin()||!E||!E.ab)return "";
+  const d=pesEstDestino(state._animLista,E.fecha); const filt=[f.campo,f.cat,f.ciclo,f.origen,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · "); const gs=pesEstGrupos();
+  return `<div style="background:#f4f8ee;border:1.5px solid #2d4a1e;border-radius:10px;padding:.7rem .9rem;margin-top:.7rem">
+    <strong style="color:#2d4a1e">⚖️ Pesada estimada al grupo</strong>
+    <p class="hint" style="margin:.2rem 0 .5rem">Carga la misma pesada (fecha y peso promedio) a <strong>todos los animales activos del listado de abajo</strong>, según los filtros que tengas puestos. Sirve cuando se pesó el lote junto (camión) antes de caravanear. Queda en cada ficha marcada como <em>estimada</em>. No cambia el stock, las actividades ni el Productivo.</p>
+    <div style="margin-bottom:.4rem">Listado actual: <strong>${d.act.length} animales activos</strong>${filt?" · filtros: "+h(filt):` · <span style="color:#c82010;font-weight:700">⚠️ sin filtros: son TODOS los animales. Filtrá por campo, categoría y ciclo.</span>`}${d.ya?` · <span class="km">${d.ya} ya tienen una pesada en esa fecha (se saltean)</span>`:""}</div>
+    <div class="fg">
+      <label>Fecha de esa pesada<input type="date" id="pe_est_fecha" max="${hoyISO()}" value="${h(E.fecha||"")}" onchange="pesEstSet('fecha',this.value)"/></label>
+      <label>Peso promedio (kg)<input type="number" step="0.5" inputmode="decimal" id="pe_est_peso" value="${h(E.peso||"")}" placeholder="Ej: 165" oninput="state.pesEst.peso=this.value"/></label>
+      <label class="s2">Nota (opcional)<input id="pe_est_nota" value="${h(E.nota||"")}" placeholder="Ej: promedio de camión al destete" oninput="state.pesEst.nota=this.value"/></label>
+    </div>
+    <div class="br"><button class="bp" onclick="pesEstAplicar()">⚖️ Cargar a ${d.van.length} animales</button><button class="bs" onclick="pesEstTog()">Cerrar</button></div>
+    ${gs.length?`<div style="margin-top:.6rem"><strong style="font-size:.85rem">Pesadas estimadas ya cargadas</strong><div class="tw"><table><thead><tr><th>Fecha</th><th>Peso</th><th>Animales</th><th>Nota</th><th></th></tr></thead><tbody>${gs.map(g=>`<tr><td>${fmtF(g.fecha)}</td><td><strong>${h(g.peso)} kg</strong></td><td>${g.n}</td><td class="km">${h(g.nota)}</td><td><button class="bi" title="Quitar esta pesada estimada de todos esos animales" onclick="pesEstQuitar('${h(g.id)}')">🗑️</button></td></tr>`).join("")}</tbody></table></div></div>`:""}
+  </div>`; }
+window.pesEstTog=function(){ const E=state.pesEst=state.pesEst||{ab:false,fecha:"",peso:"",nota:""}; E.ab=!E.ab; render(); };
+window.pesEstSet=function(k,v){ if(!state.pesEst)return; state.pesEst[k]=v; render(); };
+window.pesEstAplicar=async function(){ const E=state.pesEst; if(!E||!esAdmin())return; const fecha=E.fecha; const peso=parseFloat(E.peso);
+  if(!fecha||!(peso>0))return alert("Cargá la fecha y el peso promedio."); if(fecha>hoyISO())return alert("La fecha no puede ser futura.");
+  const d=pesEstDestino(state._animLista||[],fecha); if(!d.van.length)return alert("No hay animales para cargar: el listado está vacío o todos ya tienen una pesada en esa fecha.");
+  const porCat={}; for(const a of d.van)porCat[a.cat||"(sin categoría)"]=(porCat[a.cat||"(sin categoría)"]||0)+1;
+  if(!confirm("¿Cargar una pesada ESTIMADA de "+peso+" kg con fecha "+fmtF(fecha)+" a "+d.van.length+" animales?\n\n"+Object.entries(porCat).map(([c,n])=>c+": "+n).join("\n")+(d.ya?"\n\n("+d.ya+" se saltean porque ya tienen pesada ese día)":"")+"\n\nSe puede quitar después desde este mismo recuadro."))return;
+  const grupo="est"+Date.now().toString(36); const nota=(E.nota||"").trim(); const mp={...state.pesadas};
+  for(const a of d.van){ const id=a.key+"_"+fecha+"_"+grupo; const p=sinUndef({id,animal:a.key,fecha,hora:"00:00:00",peso,origen:"estimada",sesion:"",grupo,nota}); mp[id]=p; state.pesadas=mp; await set(ref(db,"pesadas/"+id),p); }
+  E.peso=""; E.nota=""; toast("⚖️ Pesada estimada cargada a "+d.van.length+" animales"); render();
+};
+window.pesEstQuitar=async function(grupo){ if(!esAdmin())return; const ps=Object.values(state.pesadas||{}).filter(p=>p&&p.origen==="estimada"&&p.grupo===grupo); if(!ps.length)return;
+  if(!confirm("¿Quitar la pesada estimada de "+ps[0].peso+" kg del "+fmtF(ps[0].fecha)+" de "+ps.length+" animales? Las pesadas reales no se tocan."))return;
+  const mp={...state.pesadas}; for(const p of ps){ delete mp[p.id]; state.pesadas=mp; await remove(ref(db,"pesadas/"+p.id)); } toast("🗑️ Pesada estimada quitada de "+ps.length+" animales"); render();
+};
 window.exportarAnimalesCSV=function(){
   const rows=[["Caravana electronica","Caravana visual","Campo","Categoria","Sexo","Raza","Fecha nacimiento","Peso nacer","Madre","Padre","Corral","Ingreso","Tipo ingreso","Origen","Origen CUIT","Origen RENSPA","Estado","Fecha baja","Ultimo peso","Fecha ultimo peso","ADPV","Cant pesadas","Obs"]];
   for(const a of Object.values(state.animales).filter(Boolean)){ const ps=pesadasDe(a.key); const u=ps[ps.length-1]; const adpv=adpvDe(ps);
@@ -5640,12 +5675,50 @@ window.mangaDeshacer=async function(i){
 };
 window.mangaEditar=async function(i){
   const M=MG(); const l=M.log[i]; if(!l)return; M.dupAviso=false; M.dupOk=false;
-  if(l.alta){ const a=state.animales[l.alta]; const eid=a?(a.caravana||a.visual):l.alta; const raza=a?a.raza:""; const madre=a?a.madre:""; M._silencio=true; await mangaDeshacer(i); M._silencio=false; M.animal=null; M.nuevoEID=eid; if(raza)M.raza=raza; M.altaMadre=madre||""; toast("✏️ Corregí y volvé a dar de alta"); render(); return; }
+  if(l.alta){ mangaAltaEdAbrir(i); return; } // corregir un alta ya no borra la ficha: se elige la categoría correcta (deshacer el alta queda como opción aparte, con aviso)
   M.editIdx=i; M.animal=l.key; M.nuevoEID=""; M.altaKey=null; M.campo2Anim=l.campo2||""; M.catOrigAnim=l.catOrig||""; M.peso="";
   // al corregir un ingreso, parte de lo que se había registrado para ESE animal (categoría de entrada y campo), no de lo último marcado
   { const cur=state.animales[l.key]; if(cur&&M.modo==="mov"&&M.movTipo==="ingreso"&&M.movSub!=="Cambio Categoria"){ if(cur.cat&&(M.cats||[]).includes(cur.cat))M.movCat=cur.cat; if(cur.campo&&(M.campos||[]).includes(cur.campo))M.campo=cur.campo; } }
   balanzaTomarSiEstable(); if(!M.peso)M.peso=l.peso||""; M.tactoRes=l.tacto||""; M.estRepSel=l.estRepSel||""; M.ceDestAnim=l.ceDestAnim||""; M.over=l.over||null; M.extra=false; M.panel=""; M.bajaOpen=false;
   toast("✏️ Corregí y tocá REGISTRAR (o Saltar para dejarlo como estaba)"); render(); mangaScrollArriba();
+};
+
+// ── Corregir un alta sin borrar la ficha ──
+// Cambia la categoría de la ficha y pasa a la categoría nueva lo que ese animal ya aportó al trabajo (pesaje, sanidad, ingreso). No toca pesadas ni eventos.
+function mangaAltaCatInfo(M,i){ const l=M.log[i]; if(!l||!l.alta)return null; const key=l.alta; const a=state.animales[key]||null; const filas=M.log.filter(x=>x.key===key); const contribs=filas.flatMap(x=>x.lote||[]);
+  const catVieja=a?a.cat:""; let motivo="";
+  if(!a)motivo="La ficha de este animal ya no existe.";
+  else if(contribs.some(c=>!c.base||c.base.cat!==catVieja))motivo="Este animal tiene registros de más de una categoría en este trabajo (cambio de categoría o traslado con otra categoría de origen).";
+  else if(contribs.some(c=>!String(c.id).endsWith("_"+catVieja)&&String(c.id).lastIndexOf("_"+catVieja+"_")<0))motivo="No se pudo identificar el registro de este animal.";
+  return {l,key,a,filas,contribs,catVieja,motivo}; }
+function mangaAltaEdCerrar(){ const e=document.getElementById("mgAltaEd"); if(e)e.remove(); }
+window.mangaAltaEdCerrar=mangaAltaEdCerrar;
+function mangaAltaEdAbrir(i){ const M=MG(); const x=mangaAltaCatInfo(M,i); if(!x)return; mangaAltaEdCerrar();
+  const cats=[...new Set([...(M.cats||[]),...CATS])].filter(c=>CATS.includes(c)&&c!==x.catVieja); const B="font-size:1.1rem;padding:.9rem 1rem;border-radius:10px;font-weight:800;cursor:pointer;border:2px solid #2d4a1e";
+  const d=document.createElement("div"); d.id="mgAltaEd"; d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:1rem";
+  d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:1.1rem;max-width:560px;width:100%;margin-top:4vh;border:3px solid #e08a20">
+    <div style="font-size:1.3rem;font-weight:800;color:#2d4a1e">✏️ Corregir el alta de ${h(x.a?nombreAnimal(x.a):x.l.nombre)}</div>
+    <div style="margin:.3rem 0 .8rem">Hoy figura como <strong>${h(x.catVieja||"(sin categoría)")}</strong>. ${x.motivo?`<span style="color:#c82010">${h(x.motivo)} Para corregirlo hay que deshacer el alta y cargarlo de nuevo.</span>`:"Tocá la categoría correcta: <strong>no se borra la ficha ni el peso</strong>; se corrige la categoría en todo lo que ya se le cargó en este trabajo."}</div>
+    ${x.motivo?"":`<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.9rem">${cats.map(c=>`<button style="${B};background:#2d4a1e;color:#fff;flex:1 1 45%" onclick="mangaAltaCat(${i},'${h(c)}')">Es ${h(c)}</button>`).join("")}</div>`}
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button style="${B};background:#fff;color:#2d4a1e;flex:1 1 auto" onclick="mangaAltaEdCerrar()">✖ Dejar como está</button>
+      <button style="${B};background:#fff;color:#c82010;border-color:#c82010;flex:1 1 auto;font-size:.9rem" onclick="mangaAltaRehacer(${i})">🗑️ Deshacer el alta (borra la ficha)</button>
+    </div></div>`;
+  document.body.appendChild(d); }
+window.mangaAltaCat=async function(i,cat){ const M=MG(); const x=mangaAltaCatInfo(M,i); mangaAltaEdCerrar(); if(!x||!CATS.includes(cat))return; if(x.motivo)return alert(x.motivo); const {key,a,filas,catVieja}=x; if(cat===catVieja)return;
+  for(const l of filas){
+    for(const c of (l.lote||[])){ const id=String(c.id); if(id.endsWith("_"+catVieja))c.id=id.slice(0,id.length-catVieja.length)+cat; else { const k=id.lastIndexOf("_"+catVieja+"_"); c.id=id.slice(0,k)+"_"+cat+"_"+id.slice(k+catVieja.length+2); } c.base={...c.base,cat}; }
+    if(l.alta&&l.txt)l.txt=l.txt.replace("alta como "+catVieja,"alta como "+cat);
+    if(!l.alta&&l.prev&&l.prev.cat===catVieja){ l.prev={...l.prev,cat}; if(l.prev.sexo&&l.prev.sexo===sexoDeCat(catVieja))l.prev.sexo=sexoDeCat(cat); }
+  }
+  const nA=sinUndef({...a,cat,sexo:(!a.sexo||a.sexo===sexoDeCat(catVieja))?sexoDeCat(cat):a.sexo,modificado:hoyISO()}); state.animales[key]=nA; await set(ref(db,"animales/"+key),nA);
+  await sincronizarLote(M); await guardarSesionManga();
+  toast("✅ "+nombreAnimal(nA)+": "+catVieja+" → "+cat+" (ficha y peso conservados)"); render();
+};
+window.mangaAltaRehacer=async function(i){ const M=MG(); const l=M.log[i]; if(!l||!l.alta)return;
+  const otros=M.log.filter(x=>x.key===l.alta&&!x.alta).length;
+  if(!confirm("⚠️ Esto BORRA la ficha de "+l.nombre+" y hay que volver a darla de alta ahora."+(otros?"\n\nEste animal ya tiene "+otros+" registro(s) más en este trabajo (peso, sanidad): quedan cargados, pero sin ficha hasta que le des el alta de nuevo.":"")+"\n\n¿Deshacer el alta?"))return;
+  mangaAltaEdCerrar(); const a=state.animales[l.alta]; const eid=a?(a.caravana||a.visual):l.alta; const raza=a?a.raza:""; const madre=a?a.madre:""; M._silencio=true; await mangaDeshacer(i); M._silencio=false; M.dupAviso=false; M.dupOk=false; M.editIdx=null; M.animal=null; M.nuevoEID=eid; if(raza)M.raza=raza; M.altaMadre=madre||""; toast("✏️ Ahora volvé a dar de alta al animal con la categoría correcta"); render(); mangaScrollArriba();
 };
 async function guardarSesionManga(){
   const M=MG(); if(!M.sesionId)M.sesionId=uid();
