@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.12-a";
+window.APP_VERSION="2026.12.12-b";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -1217,7 +1217,7 @@ function stockCaravaneoHtml(fil,f){
 }
 window.setFStockCvAb=function(){ state.stockCvAb=state.stockCvAb===false; render(); };
 // Desde el Caravaneo: abre Animales con el listado filtrado por ese campo, categoría y ciclo
-window.stockCvVer=function(campo,cat,ciclo){ state.filtAnim={...state.filtAnim,buscar:"",campo,cat,ciclo:ciclo&&ciclo!=="(sin ciclo)"?ciclo:"",sexo:"",raza:"",origen:"",estado:"activo"}; state.tab=1; render(); setTimeout(()=>{ const el=[...document.querySelectorAll("h2")].find(x=>/Listado \(/.test(x.textContent)); if(el)el.scrollIntoView({block:"start"}); },60); toast("Caravanas de "+campo+" · "+cat+(ciclo?" · "+ciclo:"")); };
+window.stockCvVer=function(campo,cat,ciclo){ state.filtAnim={...state.filtAnim,buscar:"",corral:"",campo,cat,ciclo:ciclo&&ciclo!=="(sin ciclo)"?ciclo:"",sexo:"",raza:"",origen:"",estado:"activo"}; state.tab=1; render(); setTimeout(()=>{ const el=[...document.querySelectorAll("h2")].find(x=>/Listado \(/.test(x.textContent)); if(el)el.scrollIntoView({block:"start"}); },60); toast("Caravanas de "+campo+" · "+cat+(ciclo?" · "+ciclo:"")); };
 // ══════════ COMPARACIÓN DE STOCK: Real (recuento) · Oficina (app) · SENASA ══════════
 // Oficina sale sola de los movimientos (igual que el resto del Stock). Real y SENASA se cargan a mano. No modifica stock, movimientos ni Productivo.
 const SC_SIN_CICLO=["Vacas","Toros"];
@@ -3792,6 +3792,7 @@ function renderAnimales(){
     if(f.cat&&a.cat!==f.cat)return false;
     if(f.ciclo&&cicloDe(a)!==f.ciclo)return false;
     if(f.origen&&(a.origenNombre||"")!==f.origen)return false;
+    if(f.corral&&(f.corral==="(sin corral)"?!!(a.corral||"").trim():(a.corral||"").trim()!==f.corral))return false;
     if(f.sexo&&a.sexo!==f.sexo)return false;
     if(f.raza&&a.raza!==f.raza)return false;
     if(f.buscar){ const q=normTxt(f.buscar); const qd=q.replace(/\D/g,""); const eid=limpiarEID(a.caravana);
@@ -3872,6 +3873,7 @@ ${state.animNuevo?renderNuevoAnimal(clist,razasList):""}
     <label>Origen<select onchange="setFAnim('origen',this.value)">${opts([...new Set(all.map(a=>a.origenNombre).filter(Boolean))].sort(),f.origen,"Todos")}</select></label>
     <label>Sexo<select onchange="setFAnim('sexo',this.value)">${opts(["Hembra","Macho"],f.sexo,"Todos")}</select></label>
     <label>Raza<select onchange="setFAnim('raza',this.value)">${opts(razasList,f.raza,"Todas")}</select></label>
+    <label>Corral<select onchange="setFAnim('corral',this.value)">${(()=>{ const cs=[...new Set(all.filter(a=>(!f.campo||a.campo===f.campo)&&(a.corral||"").trim()).map(a=>a.corral.trim()))].sort(); if(f.corral&&f.corral!=="(sin corral)"&&!cs.includes(f.corral))cs.push(f.corral); return opts([...cs,"(sin corral)"],f.corral||"","Todos"); })()}</select></label>
     <label>Estado<select onchange="setFAnim('estado',this.value)"><option value="">Todos</option>${EST_ANIM.map(([v,l])=>`<option value="${v}"${f.estado===v?" selected":""}>${l}</option>`).join("")}</select></label>
   </div>
   ${lista.length===0?`<p class="empty">Sin animales. Importá un Excel de Hook o cargá uno con "➕ Nuevo animal".</p>`:`
@@ -4188,7 +4190,7 @@ window.cancelarImportHook=function(){ state.importAnim=null; render(); };
 function pesEstGrupos(){ const g={}; for(const p of Object.values(state.pesadas||{})){ if(!p||p.origen!=="estimada"||!p.grupo)continue; const x=g[p.grupo]=g[p.grupo]||{id:p.grupo,fecha:p.fecha,peso:p.peso,n:0,nota:p.nota||""}; x.n++; } return Object.values(g).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")); }
 function pesEstDestino(keys,fecha){ const act=keys.map(k=>state.animales[k]).filter(a=>a&&(a.estado||"activo")==="activo"); const conF=new Set(Object.values(state.pesadas||{}).filter(p=>p&&p.fecha===fecha&&p.peso>0).map(p=>p.animal)); return {act,van:fecha?act.filter(a=>!conF.has(a.key)):act,ya:fecha?act.filter(a=>conF.has(a.key)).length:0}; }
 function pesEstHtml(lista,f){ state._animLista=lista.map(a=>a.key); const E=state.pesEst; if(!esAdmin()||!E||!E.ab)return "";
-  const d=pesEstDestino(state._animLista,E.fecha); const filt=[f.campo,f.cat,f.ciclo,f.origen,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · "); const gs=pesEstGrupos();
+  const d=pesEstDestino(state._animLista,E.fecha); const filt=[f.campo,f.corral?"corral "+f.corral:"",f.cat,f.ciclo,f.origen,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · "); const gs=pesEstGrupos();
   return `<div style="background:#f4f8ee;border:1.5px solid #2d4a1e;border-radius:10px;padding:.7rem .9rem;margin-top:.7rem">
     <strong style="color:#2d4a1e">⚖️ Pesada estimada al grupo</strong>
     <p class="hint" style="margin:.2rem 0 .5rem">Carga la misma pesada (fecha y peso promedio) a <strong>todos los animales activos del listado de abajo</strong>, según los filtros que tengas puestos. Sirve cuando se pesó el lote junto (camión) antes de caravanear. Queda en cada ficha marcada como <em>estimada</em>. No cambia el stock, las actividades ni el Productivo.</p>
