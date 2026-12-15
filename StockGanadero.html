@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.12-e";
+window.APP_VERSION="2026.12.14-a";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -4892,7 +4892,7 @@ window.mangaOk=async function(){
   const txt=await registrarAnimal(M,a,{peso:M.peso,tactoRes:M.tactoRes,estRepSel:M.estRepSel,ceDestAnim:M.ceDestAnim,over:M.over});
   { const u=mangaActsDe(M); const igual=JSON.stringify([...u.tipos].sort())===JSON.stringify([...M.tipos].sort())&&JSON.stringify([...u.productos].sort())===JSON.stringify([...M.productos].sort())&&JSON.stringify(u.prodDosis||{})===JSON.stringify(M.prodDosis||{}); M.ult=igual?null:{tipos:[...u.tipos],productos:[...u.productos],prodDosis:{...(u.prodDosis||{})}}; }
   await sincronizarLote(M); toast("✔ "+nombreAnimal(a)+": "+txt);
-  M.animal=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.over=null; M.panel=""; M.extra=M.bajaOpen=false; render(); mangaScrollArriba(); enfocar("bl_eid"); guardarSesionManga(); mangaSiguienteCola();
+  M.animal=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.over=null; M.panel=""; M.extra=M.bajaOpen=false; render(); mangaScrollArriba(); enfocar("bl_eid"); guardarSesionManga(); M.catEntAnim=""; mangaSiguienteCola();
 };
 
 
@@ -5090,7 +5090,7 @@ function renderMangaAnimal(M,a){
   const er=a.estadoRep||""; const necesitaEstado=(conTr||conCe)&&!er&&!M.estRepSel;
   const editando=Number.isInteger(M.editIdx)&&M.log[M.editIdx]&&M.log[M.editIdx].key===a.key; const yaPaso=!editando&&M.grupo.includes(a.key)&&!M.dupOk;
   let seRegistra="";
-  if(M.modo==="mov")seRegistra=`📋 ${M.movTipo==="ingreso"?"Ingreso":"Egreso"} · <strong>${h(M.movSub)}</strong>${M.movSub==="Cambio Categoria"?" "+h(a.cat)+" → "+h(M.movCatNueva):mangaTrEntrada(M)?(mangaOrigenCat(M,a)!==(mangaConFichaPrevia(M,a)?M.movCat:a.cat)?" (pasa de "+h(mangaOrigenCat(M,a))+" a "+h(mangaConFichaPrevia(M,a)?M.movCat:a.cat)+")":""):M.movTipo==="ingreso"&&M.movCat&&M.movCat!==a.cat?" (pasa de "+h(a.cat)+" a "+h(M.movCat)+")":""}${mangaTrEntrada(M)?" desde "+h(mangaOrigenCampo(M,a)):M.movCampo2?(M.movTipo==="ingreso"?" desde ":" hacia ")+h(M.movCampo2):""}`+(acts.tipos.length?` · 🩺 <strong>${h(acts.tipos.join(" + "))}</strong>${acts.productos.length?" · "+h(prodTexto(acts)):""}`:"");
+  if(M.modo==="mov")seRegistra=`📋 ${M.movTipo==="ingreso"?"Ingreso":"Egreso"} · <strong>${h(M.movSub)}</strong>${M.movSub==="Cambio Categoria"?" "+h(a.cat)+" → "+h(M.movCatNueva):mangaTrEntrada(M)?(mangaOrigenCat(M,a)!==(mangaConFichaPrevia(M,a)?mangaCatEnt(M):a.cat)?" (pasa de "+h(mangaOrigenCat(M,a))+" a "+h(mangaConFichaPrevia(M,a)?mangaCatEnt(M):a.cat)+")":""):M.movTipo==="ingreso"&&M.movCat&&M.movCat!==a.cat?" (pasa de "+h(a.cat)+" a "+h(M.movCat)+")":""}${mangaTrEntrada(M)?" desde "+h(mangaOrigenCampo(M,a)):M.movCampo2?(M.movTipo==="ingreso"?" desde ":" hacia ")+h(M.movCampo2):""}`+(acts.tipos.length?` · 🩺 <strong>${h(acts.tipos.join(" + "))}</strong>${acts.productos.length?" · "+h(prodTexto(acts)):""}`:"");
   else seRegistra=`🩺 <strong>${h(acts.tipos.join(" + ")||"nada")}</strong>${acts.productos.length?" · "+h(prodTexto(acts)):""}`;
   return `<div id="mangaPanel" style="background:#fff;border-radius:12px;padding:1rem;border:3px solid #2d4a1e">
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:baseline">
@@ -5162,6 +5162,8 @@ window.setFAnimMgMov=function(k,v){ const M=MG(); M[k]=v; if(k==="movTipo"||k===
 function mangaCatActual(M){ return M.modo==="mov"&&M.movTipo==="ingreso"?M.movCat:M.altaCat; }
 // ── Traslado entrada con varios campos de origen y cambio de categoría ──
 function mangaTrEntrada(M){ return M.modo==="mov"&&M.movTipo==="ingreso"&&M.movSub==="Traslado entrada"; }
+function mangaCatEntAuto(M,a){ return (mangaTrEntrada(M)&&a&&mangaConFichaPrevia(M,a)&&(M.cats||[]).length>1&&M.cats.includes(a.cat)&&a.cat!==M.movCat)?a.cat:""; }
+function mangaCatEnt(M){ return M.catEntAnim||M.movCat; }
 function mangaOrigenes(M){ const l=(M.movCampos2||[]).filter(Boolean); return l.length?l:(M.movCampo2?[M.movCampo2]:[]); }
 function mangaConFichaPrevia(M,a){ return !!a&&M.altaKey!==a.key&&!(M.log||[]).some(l=>l.alta===a.key); } // el animal ya estaba cargado antes de este trabajo (no se dio de alta recién)
 // Campo del que sale: lo que se tocó para este animal → el campo de su ficha (si es uno de los orígenes del trabajo) → el origen marcado
@@ -5176,7 +5178,7 @@ window.mangaSelCatOrig=function(c){ const M=MG(); const a=M.animal?state.animale
   else { M.movCatOrig=c||""; M.catOrigAnim=(M.animal||M.nuevoEID)?(c||""):""; } // animal nuevo (o ninguno en pantalla): queda para los nuevos que sigan
   render(); };
 function mangaSetCatActual(M,c){ if(M.modo==="mov"&&M.movTipo==="ingreso")M.movCat=c; else M.altaCat=c; }
-window.mangaSelCat=function(c){ const M=MG(); if(!c)return; mangaSetCatActual(M,c); M.altaCatSel=c; render(); };
+window.mangaSelCat=function(c){ const M=MG(); if(!c)return; M.catEntAnim=""; mangaSetCatActual(M,c); M.altaCatSel=c; render(); };
 window.mangaSelCampo=function(c){ const M=MG(); M.campo=c; render(); };
 window.mangaTogCampo=function(c){ const M=MG(); M.campos=[...(M.campos||[])]; const i=M.campos.indexOf(c); if(i>=0){ M.campos.splice(i,1); if(M.campo===c)M.campo=M.campos[0]||""; } else { M.campos.push(c); M.campo=c; } render(); };
 window.mangaTogCat=function(c){ const M=MG(); M.cats=[...(M.cats||[])]; const i=M.cats.indexOf(c); if(i>=0){ M.cats.splice(i,1); if(mangaCatActual(M)===c)mangaSetCatActual(M,M.cats[0]||(M.modo==="mov"&&M.movTipo==="ingreso"?"":"Terneros")); } else { M.cats.push(c); mangaSetCatActual(M,c); } render(); };
@@ -5241,8 +5243,8 @@ function renderMangaSel(M){
     ${cs.length>1?`<div style="display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:.2rem 0"><span class="km" style="min-width:80px">📍 Campo:</span>${cs.map(c=>chip(c,M.campo===c,`mangaSelCampo('${h(c)}')`)).join("")}</div>`:""}
     ${os.length>1?`<div style="display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:.2rem 0"><span class="km" style="min-width:80px">🚚 Viene de:</span>${os.map(c=>chip(c,c2===c,`mangaSelCampo2('${h(c)}')`,"#1e4a7a")).join("")}${porFicha&&!M.campo2Anim&&c2===a.campo?`<span class="km">(por su ficha)</span>`:""}</div>`:""}
     ${ko.length?`<div style="display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:.2rem 0"><span class="km" style="min-width:80px">↩️ En origen era:</span>${chip(porFicha?"según su ficha":"igual que entra",porFicha?!M.catOrigAnim:(!M.catOrigAnim&&!M.movCatOrig),`mangaSelCatOrig('')`,"#1e4a7a")}${ko.map(c=>chip(c,porFicha?M.catOrigAnim===c:kOrig===c&&!!(M.catOrigAnim||M.movCatOrig),`mangaSelCatOrig('${h(c)}')`,"#1e4a7a")).join("")}</div>`:""}
-    ${ks.length>1?`<div style="display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:.2rem 0"><span class="km" style="min-width:80px">🐮 Categ.${mov?" (ingresan como)":" (nuevas)"}:</span>${ks.map(c=>chip(c,cur===c,`mangaSelCat('${h(c)}')`,"#7a4010")).join("")}</div>`:""}
-    ${tr&&hay?`<div style="background:#eef3f8;border-radius:8px;padding:.35rem .6rem;margin:.3rem 0;font-size:.95rem;color:#1e4a7a">Este animal: sale de <strong>${h(c2||"?")}</strong> como <strong>${h(kOrig||cur)}</strong> → entra a <strong>${h(M.campo)}</strong> como <strong>${h(a&&!mangaConFichaPrevia(M,a)?a.cat:(M.altaCatSel&&!a?M.altaCatSel:cur))}</strong>${porFicha&&a.campo&&a.campo!==M.campo&&a.campo!==c2?` <span style="color:#c82010">⚠️ su ficha dice que estaba en ${h(a.campo)}</span>`:""}</div>`:""}
+    ${ks.length>1?`<div style="display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:.2rem 0"><span class="km" style="min-width:80px">🐮 Categ.${mov?" (ingresan como)":" (nuevas)"}:</span>${ks.map(c=>chip(c,(M.catEntAnim||cur)===c,`mangaSelCat('${h(c)}')`,"#7a4010")).join("")}${M.catEntAnim?`<span class="km">(por su ficha; el siguiente vuelve a ${h(cur)})</span>`:""}</div>`:""}
+    ${tr&&hay?`<div style="background:#eef3f8;border-radius:8px;padding:.35rem .6rem;margin:.3rem 0;font-size:.95rem;color:#1e4a7a">Este animal: sale de <strong>${h(c2||"?")}</strong> como <strong>${h(kOrig||cur)}</strong> → entra a <strong>${h(M.campo)}</strong> como <strong>${h(a&&!mangaConFichaPrevia(M,a)?a.cat:(M.altaCatSel&&!a?M.altaCatSel:(M.catEntAnim||cur)))}</strong>${porFicha&&a.campo&&a.campo!==M.campo&&a.campo!==c2?` <span style="color:#c82010">⚠️ su ficha dice que estaba en ${h(a.campo)}</span>`:""}${porFicha&&a.cat&&(M.catEntAnim||cur)&&(M.catEntAnim||cur)!==a.cat?`<div id="mgCatAviso" style="background:#c82010;color:#fff;border-radius:8px;padding:.45rem .7rem;margin-top:.35rem;font-size:1.1rem;font-weight:800">⚠️ CAMBIA DE CATEGORÍA: su ficha dice ${h(a.cat)} y va a entrar como ${h(M.catEntAnim||cur)}. Si no es lo que querés, tocá "${h(a.cat)}" arriba antes de REGISTRAR.</div>`:""}</div>`:""}
     <div class="km">Lo marcado acá se aplica al animal que pasa y queda igual para el siguiente (tocá para cambiarlo).${tr&&(os.length>1||ko.length)?" Los animales que ya tienen ficha salen del campo y con la categoría de su ficha, salvo que toques otra cosa.":""}</div></div>`;
 }
 window.setFAnimMgOrigen=function(nombre){ const M=MG(); const o=origenesLista().find(x=>normTxt(x.nombre)===normTxt(nombre)); M.movOrigen={nombre:nombre||"",cuit:o?o.cuit||"":"",renspa:o?o.renspa||"":""}; render(); };
@@ -5279,7 +5281,7 @@ window.mangaEscribir=function(){ const el=document.getElementById("bl_eid"); if(
 window.mangaAuto=function(){ const M=MG(); M.auto=!M.auto; if(M.auto&&(M.pesar||M.tipos.includes("Tacto")))toast("⚡ Automático: se frena en cada animal para cargar peso/tacto, pero el resto se registra solo"); render(); enfocar("bl_eid"); };
 window.mangaPanel=function(p){ const M=MG(); M.panel=M.panel===p?"":p; render(); };
 window.mangaKey=function(k){ const M=MG(); if(k==="⌫")M.peso=M.peso.slice(0,-1); else if(k==="."){ if(!M.peso.includes("."))M.peso=(M.peso||"0")+"."; } else if(M.peso.replace(".","").length<5)M.peso+=k; render(); };
-window.mangaCancelar=function(){ const M=MG(); M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.editIdx=null; M.animal=null; M.nuevoEID=""; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=null; M.altaCatSel=""; M._toroId=null; M.altaMadre=""; render(); enfocar("bl_eid"); mangaSiguienteCola(); };
+window.mangaCancelar=function(){ const M=MG(); M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.editIdx=null; M.animal=null; M.nuevoEID=""; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=null; M.altaCatSel=""; M._toroId=null; M.altaMadre=""; M.catEntAnim=""; render(); enfocar("bl_eid"); mangaSiguienteCola(); };
 window.mangaExtra=function(v){ const M=MG(); M.extra=v!==false; M.bajaOpen=false; render(); };
 window.mangaOverReset=function(){ const M=MG(); M.over=null; M.ult=null; render(); };
 window.mangaTacto=function(v){ MG().tactoRes=v; render(); };
@@ -5399,7 +5401,7 @@ function mangaLeer(a,eidOrVisual){ const M=MG(); if(M.cfg){ alert("Primero tocá
       const yaReg=M.animal&&M.grupo.includes(M.animal)&&M.dupAviso&&!M.dupOk&&!Number.isInteger(M.editIdx); // cartel "ya pasó" sin elegir: no hay nada sin guardar
       if(!yaReg){ M.cola=M.cola||[]; if(!M.cola.includes(nuevo))M.cola.push(nuevo); try{ if(navigator.vibrate)navigator.vibrate([250,120,250]); }catch(e){} render(); mangaScrollArriba(); return; }
     } }
-  M.editIdx=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.recarVisual=""; M.peso=""; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=M.ult?JSON.parse(JSON.stringify(M.ult)):null; M.altaCatSel=""; M._toroId=null; M.altaMadre="";
+  M.editIdx=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.recarVisual=""; M.peso=""; M.catEntAnim=mangaCatEntAuto(M,a); M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=M.ult?JSON.parse(JSON.stringify(M.ult)):null; M.altaCatSel=""; M._toroId=null; M.altaMadre="";
   if(a&&M.grupo.includes(a.key)){ M.repetidas=(M.repetidas||0)+1; M.animal=a.key; M.nuevoEID=""; M.dupAviso=true; render(); mangaScrollArriba(); return; }
   if(a){ M.animal=a.key; M.nuevoEID=""; } else { M.animal=null; M.nuevoEID=eidOrVisual; }
   balanzaTomarSiEstable(); render(); mangaScrollArriba(); 
@@ -5452,7 +5454,7 @@ function contribMov(M,a){ // devuelve {anim: cambios ficha, lote:[contribs], txt
   const S=M.sesionId; const base={fecha:M.fecha,ciclo:M.ciclo,obs:"Manga "+fmtF(M.fecha)+" · "+M.campo}; const lote=[]; const anim={}; let txt="";
   const o=M.movOrigen&&M.movOrigen.nombre?{...M.movOrigen}:null;
   if(M.movTipo==="ingreso"){
-    const cat=M.movSub==="Cambio Categoria"?M.movCatNueva:(M.movCat||a.cat);
+    const cat=M.movSub==="Cambio Categoria"?M.movCatNueva:(M.catEntAnim||M.movCat||a.cat);
     const CI=claveFB(M.campo||"");
     const esTrE=M.movSub==="Traslado entrada"; const campo2=esTrE?mangaOrigenCampo(M,a):M.movCampo2; const catOrig=esTrE?(mangaOrigenCat(M,a)||a.cat):a.cat;
     lote.push({id:`${S}_i_${CI}_${cat}`,col:"mov",base:{...base,campo:M.campo,cat,tipo:"ingreso",sub:M.movSub,...(o?{origen:o}:{})},n:{cant:1}});
@@ -5703,7 +5705,7 @@ window.mangaDeshacer=async function(i){
   if(!M._silencio){ toast("↩️ Deshecho"); render(); enfocar("bl_eid"); }
 };
 window.mangaEditar=async function(i){
-  const M=MG(); const l=M.log[i]; if(!l)return; M.dupAviso=false; M.dupOk=false;
+  const M=MG(); const l=M.log[i]; if(!l)return; M.dupAviso=false; M.dupOk=false; M.catEntAnim="";
   if(l.alta){ mangaAltaEdAbrir(i); return; } // corregir un alta ya no borra la ficha: se elige la categoría correcta (deshacer el alta queda como opción aparte, con aviso)
   M.editIdx=i; M.animal=l.key; M.nuevoEID=""; M.altaKey=null; M.campo2Anim=l.campo2||""; M.catOrigAnim=l.catOrig||""; M.peso="";
   // al corregir un ingreso, parte de lo que se había registrado para ESE animal (categoría de entrada y campo), no de lo último marcado
