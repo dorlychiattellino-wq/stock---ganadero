@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.15-f";
+window.APP_VERSION="2026.12.15-g";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -5631,15 +5631,36 @@ function sesionDetalleHtml(x){
 window.sesionDet=function(id){ state.sesDet=state.sesDet===id?null:id; render(); };
 // Corregir la categoría de animales de un trabajo guardado: cambia la ficha y pasa lo que aportó al lote a la categoría nueva (no toca pesadas ni eventos)
 // Mandar todos los animales de un trabajo de manga a un corral. Solo cambia el dato "corral" de cada ficha.
-window.sesionACorral=async function(id){ if(!esAdmin())return; const ss=state.mangaSesiones[id]; if(!ss)return;
+function sesionCorralDatos(id){ const ss=state.mangaSesiones[id]; if(!ss)return null;
   const claves=[...new Set([...(ss.animales||[]),...((ss.log||[]).map(l=>l&&l.key).filter(Boolean))])];
   const todos=claves.map(k=>state.animales[k]).filter(a=>a&&(a.estado||"activo")==="activo"); const campo=ss.campo||(ss.cfg&&ss.cfg.campo)||"";
-  const lista=campo?todos.filter(a=>a.campo===campo):todos; const otros=todos.length-lista.length; if(!lista.length)return alert("Este trabajo no tiene animales activos"+(campo?" en "+campo:"")+".");
+  const lista=campo?todos.filter(a=>a.campo===campo):todos;
   const existentes=[...new Set(Object.values(state.animales).filter(a=>a&&(a.estado||"activo")==="activo"&&(!campo||a.campo===campo)&&(a.corral||"").trim()).map(a=>a.corral.trim()))].sort();
-  let dest=(prompt("Mandar a un corral los "+lista.length+" animales de este trabajo ("+fmtF(ss.fecha)+(campo?" · "+campo:"")+").\n\nEscribí el nombre del corral de destino."+(existentes.length?"\nCorrales que ya existen"+(campo?" en "+campo:"")+":\n  • "+existentes.join("\n  • "):"")+"\n\n(Si escribís un nombre nuevo, se crea.)")||"").trim(); if(!dest)return;
-  const igual=existentes.find(c=>normTxt(c)===normTxt(dest)); if(igual)dest=igual;
+  return {ss,campo,lista,otros:todos.length-lista.length,existentes}; }
+function sesionCorralCerrar(){ const e=document.getElementById("sesCorral"); if(e)e.remove(); }
+window.sesionCorralCerrar=sesionCorralCerrar;
+window.sesionACorral=function(id){ if(!esAdmin())return; const D=sesionCorralDatos(id); if(!D)return; const {ss,campo,lista,otros,existentes}=D;
+  if(!lista.length)return alert("Este trabajo no tiene animales activos"+(campo?" en "+campo:"")+".");
   const hoy={}; for(const a of lista){ const c=(a.corral||"").trim()||"(sin corral)"; hoy[c]=(hoy[c]||0)+1; } const porCat={}; for(const a of lista)porCat[a.cat||"?"]=(porCat[a.cat||"?"]||0)+1;
-  if(!confirm("¿Pasar "+lista.length+" animales al corral \""+dest+"\""+(igual?"":" (corral NUEVO)")+"?\n\n"+Object.entries(porCat).map(([c,n])=>c+": "+n).join(" · ")+"\n\nHoy están en:\n"+Object.entries(hoy).map(([c,n])=>"  • "+c+": "+n).join("\n")+(otros?"\n\n("+otros+" animal(es) de este trabajo ya no están en "+campo+": no se tocan)":"")+"\n\nNo cambia stock, campo ni categoría."))return;
+  sesionCorralCerrar(); const d=document.createElement("div"); d.id="sesCorral"; d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:1rem";
+  const IN="width:100%;box-sizing:border-box;padding:.6rem;font-size:1.05rem;border:2px solid #2d4a1e;border-radius:8px;margin-top:.3rem";
+  d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:1.1rem;max-width:520px;width:100%;margin-top:6vh;border:3px solid #2d4a1e">
+    <div style="font-size:1.25rem;font-weight:800;color:#2d4a1e">🧱 Mandar a un corral</div>
+    <div style="margin:.3rem 0 .7rem">Los <strong>${lista.length} animales</strong> del trabajo del ${fmtF(ss.fecha)}${campo?" · "+h(campo):""} <span class="km">(${Object.entries(porCat).map(([c,n])=>h(c)+" "+n).join(" · ")})</span>
+      <div class="km" style="margin-top:.25rem">Hoy están en: ${Object.entries(hoy).map(([c,n])=>h(c)+": "+n).join(" · ")}${otros?` · ${otros} ya no están en ${h(campo)} (no se tocan)`:""}</div></div>
+    <label style="font-weight:700;display:block">Corral de destino
+      <select id="sesCorralSel" style="${IN}" onchange="document.getElementById('sesCorralNuevoBox').style.display=this.value==='__nuevo__'?'block':'none'; if(this.value==='__nuevo__')document.getElementById('sesCorralNuevo').focus();">
+        <option value="">— Elegí un corral —</option>${existentes.map(c=>`<option value="${h(c)}">${h(c)}</option>`).join("")}<option value="__nuevo__">➕ Corral nuevo…</option></select></label>
+    <div id="sesCorralNuevoBox" style="display:${existentes.length?"none":"block"};margin-top:.5rem"><label style="font-weight:700;display:block">Nombre del corral nuevo<input id="sesCorralNuevo" autocomplete="off" placeholder="Ej: Corral 3" style="${IN}"/></label></div>
+    <div class="km" style="margin:.6rem 0">No cambia stock, campo ni categoría: solo en qué corral figura cada animal.</div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="bp" style="flex:1;padding:.7rem;font-size:1.05rem" onclick="sesionACorralOk('${h(id)}')">🧱 Mandar los ${lista.length}</button><button class="bs" style="padding:.7rem 1.2rem" onclick="sesionCorralCerrar()">Cancelar</button></div></div>`;
+  document.body.appendChild(d); if(!existentes.length){ const s0=document.getElementById("sesCorralSel"); if(s0)s0.value="__nuevo__"; }
+};
+window.sesionACorralOk=async function(id){ if(!esAdmin())return; const D=sesionCorralDatos(id); if(!D)return; const {lista,existentes}=D;
+  const sel=(document.getElementById("sesCorralSel")||{}).value||""; let dest=sel==="__nuevo__"?String((document.getElementById("sesCorralNuevo")||{}).value||"").trim():sel;
+  if(!dest)return alert(sel==="__nuevo__"?"Escribí el nombre del corral nuevo.":"Elegí un corral de la lista, o \"Corral nuevo…\" para crear uno.");
+  const igual=existentes.find(c=>normTxt(c)===normTxt(dest)); if(igual)dest=igual; // mismo nombre con otra mayúscula: es el corral que ya existe
+  sesionCorralCerrar();
   let n=0; _renderPausa++; try{ for(const a of lista){ if((a.corral||"").trim()===dest)continue; const x=sinUndef({...state.animales[a.key],corral:dest,modificado:hoyISO()}); state.animales[a.key]=x; await set(ref(db,"animales/"+a.key),x); n++; } } finally { _renderPausa=Math.max(0,_renderPausa-1); }
   toast("🧱 "+lista.length+" animales en el corral "+dest+(n<lista.length?" ("+(lista.length-n)+" ya estaban)":"")); render();
 };
