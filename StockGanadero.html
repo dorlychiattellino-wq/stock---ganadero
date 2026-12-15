@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.15-b";
+window.APP_VERSION="2026.12.15-e";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -4006,12 +4006,37 @@ let _buscAnimT=null;
 window.buscarAnimVivo=function(v){ state.filtAnim.buscar=v; clearTimeout(_buscAnimT); _buscAnimT=setTimeout(()=>{ const el0=document.getElementById("an_buscar"); const foco=el0&&document.activeElement===el0; const pos=el0?el0.selectionStart:null; render(); if(foco){ const el=document.getElementById("an_buscar"); if(el){ el.focus(); try{ el.setSelectionRange(pos,pos); }catch(e){} } } },350); };
 window.setFAnimSel=function(key){ state.animSel=key||null; state.sugPadre=null; if(key)state.animNuevo=false; render(); if(key)setTimeout(()=>{const el=document.getElementById("fichaAnimal");if(el)el.scrollIntoView({behavior:"smooth",block:"start"});},50); };
 window.setFAnimImportUpd=function(v){ if(state.importAnim)state.importAnim.actualizar=!!v; };
-window.setFAnimBaston=function(txt){ BAL.bastonUlt=Date.now(); procesarLecturaBaston(txt); };
+// ── Diagnóstico del bastón: anota qué llegó y por dónde (se guarda dentro del trabajo de manga; no cambia nada de cómo se lee) ──
+const BDIAG={lect:[],teclas:"",foco:"",ts:0};
+function bdiagHora(){ const d=new Date(); const p=(n,l=2)=>String(n).padStart(l,"0"); return p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())+"."+p(d.getMilliseconds(),3); }
+function bdiagLect(via,raw,res){ try{ const M=state.manga||{}; BDIAG.lect.push(bdiagHora()+" | "+via+" | "+String(raw).slice(0,40)+" | "+res+" | pant="+String(M.animal||M.nuevoEID||"-").slice(-8)+" | espera="+((M.cola||[]).length)+" | foco="+BDIAG.foco); if(BDIAG.lect.length>160)BDIAG.lect.splice(0,BDIAG.lect.length-160); }catch(e){} }
+function bdiagTecla(e,el){ try{ const f=el?(el.id||el.tagName||"?"):"-"; const ts=e.timeStamp||0; const gap=BDIAG.ts?Math.round(ts-BDIAG.ts):0; BDIAG.ts=ts; let t=""; if(f!==BDIAG.foco){ t+="{"+f+"}"; BDIAG.foco=f; } if(gap>300)t+="["+(gap>9999?">10s":gap+"ms")+"]"; const k=e.key; t+=/^\d$/.test(k)?k:(k==="Enter"?"⏎":(k===" "?"␣":(k==="Tab"?"⇥":(k&&k.length===1?"·":"<"+k+">")))); BDIAG.teclas=(BDIAG.teclas+t).slice(-900); }catch(err){} }
+// ── Lector del bastón ──
+// Regla: una lectura son 15 dígitos seguidos. Si llega algo de más adelante (un resto de la lectura anterior), se toman los ÚLTIMOS 15.
+// Un número incompleto nunca se toma como caravana, salvo que se haya tocado "Escribir" (o en la PC, con teclado).
+const BL={t:null,tIn:0,manualHasta:0,RAF:400,ESP:80};
+function blEsTactil(){ try{ return !!(window.matchMedia&&window.matchMedia("(pointer:coarse)").matches); }catch(e){ return false; } }
+function blManual(){ return Date.now()<BL.manualHasta||!blEsTactil(); }
+function blProcesarDigitos(v,via){ let r=limpiarEID(v); const lect=[]; while(r.length>=15){ lect.unshift(r.slice(-15)); r=r.slice(0,-15); }
+  if(r)bdiagLect(via,r,"DESCARTADO (sobrante delante de la lectura)");
+  lect.forEach((e,i)=>{ if(i===0)setFAnimBaston(e,via); else setTimeout(()=>setFAnimBaston(e,via),i*40); }); }
+function blFlush(){ const el=document.getElementById("bl_eid"); if(!el)return; const v=el.value; if(limpiarEID(v).length<15)return; el.value=""; if(/[A-Za-z]/.test(v))setFAnimBaston(v,"campo-15"); else blProcesarDigitos(v,"campo-15"); }
+window.blInput=function(el,ev){ const ts=(ev&&ev.timeStamp)||performance.now();
+  // empieza una lectura nueva y en el campo quedó algo de antes: se descarta lo viejo (solo en la tablet y sin "Escribir")
+  if(blEsTactil()&&Date.now()>=BL.manualHasta&&BL.tIn&&ts-BL.tIn>BL.RAF&&el.value.length>1&&/^\d+$/.test(el.value)){ const nuevo=(ev&&typeof ev.data==="string"&&ev.data&&el.value.endsWith(ev.data))?ev.data:el.value.slice(-1); bdiagLect("campo",el.value.slice(0,el.value.length-nuevo.length),"DESCARTADO (resto viejo en el campo)"); el.value=nuevo; }
+  BL.tIn=ts; clearTimeout(BL.t); if(limpiarEID(el.value).length>=15)BL.t=setTimeout(blFlush,BL.ESP); };
+window.blChange=function(el){ if(!el.isConnected)return; clearTimeout(BL.t); const v=String(el.value||"").trim(); if(!v)return; el.value=""; const d=limpiarEID(v);
+  if(/^\d+$/.test(v.replace(/\s/g,""))){
+    if(d.length>=15)return blProcesarDigitos(v,"campo-fin");
+    if(!blManual()){ bdiagLect("campo-fin",v,"IGNORADA (incompleta y sin tocar Escribir)"); toast("⚠️ Lectura incompleta: volvé a pasar el bastón. Para escribir a mano, tocá ⌨️ Escribir"); return; } }
+  BL.manualHasta=0; setFAnimBaston(v,"campo-fin"); };
+window.setFAnimBaston=function(txt,via){ BAL.bastonUlt=Date.now(); procesarLecturaBaston(txt,via||"campo"); };
 window.nuevoAnimal=function(){ state.animNuevo=true; state.nuevoEID=""; state.animSel=null; render(); };
 window.cancelarNuevoAnimal=function(){ state.animNuevo=false; state.nuevoEID=""; render(); };
 
-function procesarLecturaBaston(txt){
+function procesarLecturaBaston(txt,via){
   const raw=String(txt||"").trim(); const d=limpiarEID(raw); if(!raw){ return; }
+  { const m0=d.match(/\d{15}$/); const e0=m0?m0[0]:d; const a0=state.animales[e0]||Object.values(state.animales).find(x=>x&&e0.length>=4&&limpiarEID(x.caravana).endsWith(e0)); bdiagLect(via||"?",raw,a0?"ficha "+a0.key.slice(-8)+" "+(a0.cat||""):"SIN FICHA ("+e0.length+" díg.)"); }
   const m=d.match(/\d{15}$/); const eid=m?m[0]:(/[A-Za-z]/.test(raw)?raw.toUpperCase():d);
   let a=state.animales[eid]||null;
   if(!a&&/[A-Za-z]/.test(raw))a=buscarAnimalRef(raw)||null;
@@ -4033,7 +4058,7 @@ window.conectarBaston=async function(){
     let buf="";
     while(true){
       const {value,done}=await reader.read(); if(done)break; buf+=value;
-      let i; while((i=buf.search(/[\r\n]/))>=0){ const line=buf.slice(0,i).trim(); buf=buf.slice(i+1); if(line)procesarLecturaBaston(line); }
+      let i; while((i=buf.search(/[\r\n]/))>=0){ const line=buf.slice(0,i).trim(); buf=buf.slice(i+1); if(line)procesarLecturaBaston(line,"serie"); }
       if(buf.length>200)buf=buf.slice(-50);
     }
   }catch(e){ state.serialPort=null; if(e.name!=="NotFoundError")alert("No se pudo conectar el bastón: "+e.message); render(); }
@@ -4551,7 +4576,7 @@ function renderLectura(){
     <button class="bs" onclick="irATab(0)">🐂 Ir a la pestaña Manga</button>
   </div>
   <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.7rem">
-    <input id="bl_eid" inputmode="none" autocomplete="off" placeholder="Pasá el bastón o escribí los últimos dígitos" onchange="if(this.isConnected){const v=this.value;this.value='';if(!(/^[0-9]{1,14}$/.test(v)&&window.blEsBaston&&blEsBaston()))setFAnimBaston(v);}" oninput="if(this.value.replace(/\D/g,'').length>=15){const v=this.value;this.value='';setFAnimBaston(v);}" style="flex:1;min-width:220px;border:2px solid #d0a040;border-radius:8px;padding:.7rem .8rem;font-size:1.1rem;font-family:monospace;background:#fff"/>
+    <input id="bl_eid" inputmode="none" autocomplete="off" placeholder="Pasá el bastón o escribí los últimos dígitos" onchange="blChange(this)" oninput="blInput(this,event)" style="flex:1;min-width:220px;border:2px solid #d0a040;border-radius:8px;padding:.7rem .8rem;font-size:1.1rem;font-family:monospace;background:#fff"/>
     ${("serial" in navigator)?`<button class="bs" onclick="conectarBaston()">${state.serialPort?"🟢 Bastón conectado":"🔌 Conectar bastón (PC)"}</button>`:""}
   </div>
 </div>`;
@@ -4778,26 +4803,17 @@ async function aplicarMovAGrupo(e,refs){
 
 
 // Bastón HID en modo manga: si el foco quedó en un botón (teclado numérico), igual capturamos los dígitos
-(function(){ let buf="", t=null, tsBuf=0, tsBl=0, blRapido=null; const RAF=400;
-  window.blEsBaston=()=>blRapido===true; // lo que hay en el campo llegó de corrido (bastón): si quedó incompleto no se toma como caravana escrita a mano // RAF: el bastón manda los 15 dígitos de corrido; una pausa mayor es otra lectura
+(function(){ let buf="", t=null, tsBuf=0;
   document.addEventListener("keydown",e=>{
-    if(!state.manga.on)return; const el=document.activeElement; const ts=e.timeStamp||Date.now();
-    if(el&&el.id==="bl_eid"){ // el campo "Pasá el bastón" sigue recibiendo los dígitos; acá solo se evita que se mezclen dos lecturas
-      if(/^\d$/.test(e.key)){
-        const gap=ts-tsBl;
-        // blRapido: true = todo lo que hay en el campo llegó de corrido (bastón); false = lo escribió una persona; null = un solo dígito, no se sabe
-        if(buf){ if(ts-tsBuf<=RAF){ el.value=buf+el.value; blRapido=true; } buf=""; clearTimeout(t); } // la lectura empezó con el foco fuera del campo: se junta (si es vieja, se descarta)
-        else if(!el.value)blRapido=null;
-        else if(gap>RAF){ if(blRapido===true&&/^\d+$/.test(el.value)&&el.value.length<15){ el.value=""; blRapido=null; } else blRapido=false; } // resto de una lectura incompleta del bastón: no se pega con la nueva
-        else if(gap>120)blRapido=false;
-        else if(blRapido!==false)blRapido=true;
-        tsBl=ts;
-      }
+    if(!state.manga.on)return; const el=document.activeElement; const ts=e.timeStamp||Date.now(); bdiagTecla(e,el);
+    if(el&&el.id==="bl_eid"){ // el campo recibe los dígitos; si la lectura empezó con el foco fuera del campo, se junta lo que ya había llegado
+      if(/^\d$/.test(e.key)&&buf){ if(ts-tsBuf<=BL.RAF)el.value=buf+el.value; else bdiagLect("pagina",buf,"DESCARTADO (resto viejo)"); buf=""; clearTimeout(t); }
       return;
     }
     if(el&&(el.tagName==="INPUT"||el.tagName==="TEXTAREA"||el.tagName==="SELECT"))return;
-    if(/^\d$/.test(e.key)){ if(buf&&ts-tsBuf>RAF)buf=""; tsBuf=ts; buf+=e.key; e.preventDefault(); clearTimeout(t); t=setTimeout(()=>{buf="";},1500); if(buf.length>=15){ procesarLecturaBaston(buf); buf=""; } }
-    else if(e.key==="Enter"&&buf){ e.preventDefault(); procesarLecturaBaston(buf); buf=""; }
+    if(/^\d$/.test(e.key)){ if(buf&&ts-tsBuf>BL.RAF){ bdiagLect("pagina",buf,"DESCARTADO (resto viejo)"); buf=""; } tsBuf=ts; buf+=e.key; e.preventDefault(); clearTimeout(t);
+      t=setTimeout(()=>{ if(buf.length>=15){ const v=buf; buf=""; blProcesarDigitos(v,"pagina"); } else t=setTimeout(()=>{ if(buf){ bdiagLect("pagina",buf,"DESCARTADO (incompleta)"); buf=""; } },1500); },BL.ESP); }
+    else if(e.key==="Enter"&&buf){ e.preventDefault(); clearTimeout(t); const v=buf; buf=""; if(v.length>=15)blProcesarDigitos(v,"pagina-enter"); else bdiagLect("pagina-enter",v,"IGNORADA (incompleta)"); }
   });
 })();
 
@@ -4983,7 +4999,7 @@ function renderManga(){
   ${!M.cfg?renderEstadoDisp(M):""}
   ${!M.cfg&&M.pesar?renderPanelBalanza(M):""}
   ${!M.cfg?mangaColaHtml(M):""}
-  ${!M.cfg?`<div style="display:flex;gap:.5rem;margin-bottom:.7rem;align-items:stretch"><input id="bl_eid" inputmode="none" autocomplete="off" placeholder="👉 Pasá el bastón" onblur="this.setAttribute('inputmode','none')" onchange="if(this.isConnected){const v=this.value;this.value='';if(!(/^[0-9]{1,14}$/.test(v)&&window.blEsBaston&&blEsBaston()))setFAnimBaston(v);}" oninput="if(this.value.replace(/\\D/g,'').length>=15){const v=this.value;this.value='';setFAnimBaston(v);}" style="flex:1;box-sizing:border-box;border:3px solid #e08a20;border-radius:12px;padding:1rem;font-size:1.4rem;font-family:monospace;background:#fff"/><button onclick="mangaEscribir()" title="Escribir la caravana a mano" style="${BTN_G};flex:0 0 auto;padding:.6rem 1rem;font-size:1.1rem">⌨️ Escribir</button></div>`:""}
+  ${!M.cfg?`<div style="display:flex;gap:.5rem;margin-bottom:.7rem;align-items:stretch"><input id="bl_eid" inputmode="none" autocomplete="off" placeholder="👉 Pasá el bastón" onblur="this.setAttribute('inputmode','none')" onchange="blChange(this)" oninput="blInput(this,event)" style="flex:1;box-sizing:border-box;border:3px solid #e08a20;border-radius:12px;padding:1rem;font-size:1.4rem;font-family:monospace;background:#fff"/><button onclick="mangaEscribir()" title="Escribir la caravana a mano" style="${BTN_G};flex:0 0 auto;padding:.6rem 1rem;font-size:1.1rem">⌨️ Escribir</button></div>`:""}
   ${!M.cfg?(M.nuevoEID?renderMangaAlta(M):a?renderMangaAnimal(M,a):`<div style="background:#fff;border-radius:12px;padding:1.2rem;border:2px dashed #e0c090;text-align:center;color:#8a6030;font-size:1.15rem">Esperando que pase el próximo animal…${M.auto?"<br><span style='font-size:.9rem'>⚡ Modo automático: cada caravana conocida se registra sola. Solo frena en animales nuevos"+(M.pesar||M.tipos.includes("Tacto")?" y cuando hay que cargar peso o resultado":"")+".</span>":""}</div>`):""}
   ${cambiosHtml(M.cambios,"Cambios hechos hoy en fichas que ya existían")}
   ${M.log.length?`<div style="margin-top:.8rem"><div style="display:flex;justify-content:space-between;align-items:center"><strong style="color:#7a4010">Registrados hoy (${M.log.length})</strong><button class="bs" style="padding:.3rem .6rem" onclick="mangaVerTodos()">${M.logTodos?"Ver solo los últimos":"Ver todos"}</button></div><div class="tw"><table><thead><tr><th>Animal</th><th>Qué se registró</th><th></th></tr></thead><tbody>
@@ -5318,7 +5334,7 @@ window.mangaCopia=function(silencioso){
   }catch(e){ console.error("mangaCopia",e); if(!silencioso)alert("No se pudo generar la copia: "+(e&&e.message||e)+"\n\nLo registrado sigue guardado en la app."); return false; }
 };
 window.mangaNuevaSesion=function(){ const M=MG(); M.ult=null; if(M.grupo.length&&!confirm("¿Cerrar el trabajo de hoy ("+M.grupo.length+" animales) y empezar otro? Lo registrado queda guardado.\n\nAl cerrar se descarga sola una copia de seguridad a este dispositivo."))return; if(M.grupo.length)mangaCopia(true); const keep={fecha:M.fecha,campo:M.campo,campos:[...(M.campos||[])],cats:[...(M.cats||[])],altaCat:M.altaCat,ciclo:M.ciclo,raza:M.raza,padre:M.padre}; state.manga={...mgDefaults(),...keep}; render(); };
-window.mangaEscribir=function(){ const el=document.getElementById("bl_eid"); if(!el)return; el.setAttribute("inputmode","numeric"); el.value=""; el.focus(); el.click(); };
+window.mangaEscribir=function(){ const el=document.getElementById("bl_eid"); if(!el)return; BL.manualHasta=Date.now()+120000; el.setAttribute("inputmode","numeric"); el.value=""; el.focus(); el.click(); };
 window.mangaAuto=function(){ const M=MG(); M.auto=!M.auto; if(M.auto&&(M.pesar||M.tipos.includes("Tacto")))toast("⚡ Automático: se frena en cada animal para cargar peso/tacto, pero el resto se registra solo"); render(); enfocar("bl_eid"); };
 window.mangaPanel=function(p){ const M=MG(); M.panel=M.panel===p?"":p; render(); };
 window.mangaKey=function(k){ const M=MG(); if(k==="⌫")M.peso=M.peso.slice(0,-1); else if(k==="."){ if(!M.peso.includes("."))M.peso=(M.peso||"0")+"."; } else if(M.peso.replace(".","").length<5)M.peso+=k; render(); };
@@ -5605,15 +5621,21 @@ function sesionDetalleHtml(x){
   const sinAlta=orden.filter(k=>!por[k].alta).length;
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.3rem"><span><strong style="color:#2d4a1e">Detalle por animal — ${fmtF(x.fecha)} ${h(x.campo||"")} (${orden.length})</strong><br><span style="font-size:.82rem">${(()=>{ const c={}; for(const k of orden){ const an=state.animales[k]; const n=an?an.cat||"(sin categoría)":"⚠️ sin ficha"; c[n]=(c[n]||0)+1; } return Object.keys(c).sort().map(n=>h(n)+": <strong>"+c[n]+"</strong>").join(" · "); })()}</span></span><span><button class="bp" style="padding:.3rem .7rem;font-size:.82rem" onclick="sesionCambiarCat('${x.id}')">🔁 Corregir categoría</button> <button class="bs" style="padding:.3rem .7rem;font-size:.82rem" onclick="sesionDet('${x.id}')">✖ Cerrar detalle</button></span></div>
   ${cambiosHtml(x.cambios,"Cambios hechos en este trabajo a fichas que ya existían")}
-  <div style="max-height:460px;overflow:auto;border:1px solid #d8d0c0;border-radius:6px"><table style="font-size:.8rem;width:100%"><thead><tr><th>#</th><th>Caravana</th><th>Categoría (ficha)</th><th>Campo</th><th>Peso</th><th>Ficha</th><th>Qué se registró</th></tr></thead><tbody>
+  <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.4rem 0"><input id="sesDetBuscar" autocomplete="off" placeholder="🔎 Buscar en este trabajo: caravana, categoría, campo, peso…" oninput="sesDetFiltrar(this.value)" style="flex:1;min-width:240px;max-width:460px;padding:.45rem .6rem;border:1.5px solid #2d4a1e;border-radius:8px;font-size:.95rem"/><span id="sesDetCuenta" class="km"></span></div>
+  <div style="max-height:460px;overflow:auto;border:1px solid #d8d0c0;border-radius:6px"><table id="sesDetTabla" style="font-size:.8rem;width:100%"><thead><tr><th>#</th><th>Caravana</th><th>Categoría (ficha)</th><th>Campo</th><th>Peso</th><th>Ficha</th><th>Qué se registró</th></tr></thead><tbody>
   ${orden.map((k,i)=>{ const g=por[k]; const an=state.animales[k]; return `<tr style="${g.alta?"":"background:#fff4d6"}"><td>${i+1}</td><td style="font-family:monospace;white-space:nowrap"><strong>${h(an?(an.visual||eidCorto(an.caravana)||k):(g.nombre||k))}</strong></td><td><strong>${h(an?an.cat||"":"(sin ficha)")}</strong></td><td style="white-space:nowrap">${h(an?an.campo||"":"")}</td><td style="white-space:nowrap">${g.peso?h(g.peso)+" kg":"—"}</td><td style="white-space:nowrap">${g.alta?"🆕 alta ese día":"⚠️ ya tenía ficha"}</td><td class="km">${h(g.txt.join(" | "))}${(x.cambios||[]).filter(c=>c&&c.key===k).map(c=>` <strong style="color:#7a4010">✏️ ${h(c.de||"—")} → ${h(c.a||"—")}</strong>`).join("")}</td></tr>`; }).join("")}
   </tbody></table></div>${sinAlta?`<div class="km" style="margin-top:.2rem">Las filas en amarillo (${sinAlta}) son animales que <strong>ya tenían ficha</strong> antes de este trabajo (no pidieron alta).</div>`:""}`;
 }
 window.sesionDet=function(id){ state.sesDet=state.sesDet===id?null:id; render(); };
 // Corregir la categoría de animales de un trabajo guardado: cambia la ficha y pasa lo que aportó al lote a la categoría nueva (no toca pesadas ni eventos)
+// Buscador dentro del detalle de un trabajo: solo oculta filas en pantalla (no cambia nada)
+window.sesDetFiltrar=function(q){ const t=document.getElementById("sesDetTabla"); if(!t)return; const pals=normTxt(q).split(/\s+/).filter(Boolean); let n=0,tot=0;
+  t.querySelectorAll("tbody tr").forEach(tr=>{ tot++; const tx=normTxt(tr.innerText); const ok=pals.every(p=>tx.includes(p)); tr.style.display=ok?"":"none"; if(ok)n++; });
+  const c=document.getElementById("sesDetCuenta"); if(c)c.textContent=pals.length?(n+" encontrado"+(n===1?"":"s")):""; };
 window.sesionCambiarCat=async function(id,refsTxt,catNueva){
   const ss=state.mangaSesiones[id]; if(!ss)return; if(!ss.log||!ss.cfg)return alert("Este trabajo es anterior a la versión que guarda el detalle; no se puede corregir desde acá.");
-  if((ss.modo||ss.cfg.modo)!=="act")return alert("Esta corrección es para trabajos de ACTIVIDAD. En un trabajo de MOVIMIENTO usá ➖ quitar y ➕ agregar.");
+  const esMovJob=(ss.modo||ss.cfg.modo)!=="act"; // en un trabajo de MOVIMIENTO también se puede, si todo lo que aportó el animal es de UNA sola categoría (ej. un traslado donde entró con la categoría equivocada)
+  const catFin=(id,cv)=>String(id).endsWith("_"+cv); const catPos=(id,cv)=>String(id).lastIndexOf("_"+cv+"_");
   if(refsTxt===undefined)refsTxt=prompt("Caravana(s) a corregir, como figuran en el listado. Alcanza con el número corto (31 = 000031). Varias: separadas por espacio o coma:")||"";
   const refs=[...new Set(String(refsTxt).split(/[\s,;]+/).filter(Boolean))]; if(!refs.length)return;
   if(catNueva===undefined)catNueva=prompt("Categoría CORRECTA para esos animales:\n"+CATS.join(" / "),"")||"";
@@ -5630,18 +5652,18 @@ window.sesionCambiarCat=async function(id,refsTxt,catNueva){
     const key=cand[0]; const a0=state.animales[key]||null; const filas=M2.log.filter(l=>l.key===key); const nom=a0?nombreAnimal(a0):(filas[0].nombre||key);
     const conAlta=filas.some(l=>l.alta); const contribs=filas.flatMap(l=>l.lote||[]);
     const catsLote=[...new Set(contribs.map(c=>c.base&&c.base.cat).filter(Boolean))];
-    if(catsLote.length>1||filas.some(l=>l.alta&&(l.lote||[]).length)||contribs.some(c=>c.col!=="act"||!c.base)){ saltados.push(nom+" (tiene registros de stock o de más de una categoría: usá ➖ y ➕)"); continue; }
+    if(catsLote.length>1||filas.some(l=>l.alta&&(l.lote||[]).length)||contribs.some(c=>!c.base||(!esMovJob&&c.col!=="act"))){ saltados.push(nom+" (tiene registros de más de una categoría: usá ➖ y ➕)"); continue; }
     const catVieja=catsLote[0]||(a0?a0.cat:"");
-    if(contribs.some(c=>String(c.id).lastIndexOf("_"+catVieja+"_")<0)){ saltados.push(nom+" (no se pudo identificar su registro: usá ➖ y ➕)"); continue; }
+    if(contribs.some(c=>!catFin(c.id,catVieja)&&catPos(c.id,catVieja)<0)){ saltados.push(nom+" (no se pudo identificar su registro: usá ➖ y ➕)"); continue; }
     if(a0&&a0.cat===cat&&catVieja===cat){ saltados.push(nom+" (ya es "+cat+")"); continue; }
     // no se tocan pesadas ni eventos: solo se pasa lo que aportó este animal al lote de la categoría vieja a la nueva
     if(catVieja!==cat)for(const l of filas){
-      for(const c of (l.lote||[])){ const k=String(c.id).lastIndexOf("_"+catVieja+"_"); c.id=String(c.id).slice(0,k)+"_"+cat+"_"+String(c.id).slice(k+catVieja.length+2); c.base={...c.base,cat}; }
+      for(const c of (l.lote||[])){ const id=String(c.id); if(catFin(id,catVieja))c.id=id.slice(0,id.length-catVieja.length)+cat; else { const k=catPos(id,catVieja); c.id=id.slice(0,k)+"_"+cat+"_"+id.slice(k+catVieja.length+2); } c.base={...c.base,cat}; }
       if(l.alta&&l.txt)l.txt=l.txt.replace("alta como "+catVieja,"alta como "+cat);
-      if(conAlta&&!l.alta&&l.prev&&l.prev.cat===catVieja)l.prev={...l.prev,cat};
+      if((conAlta||esMovJob)&&!l.alta&&l.prev&&l.prev.cat===catVieja){ l.prev={...l.prev,cat}; if(l.prev.sexo&&l.prev.sexo===sexoDeCat(catVieja))l.prev.sexo=sexoDeCat(cat); }
     }
     let nota="";
-    if(a0){ const nA=sinUndef({...a0,cat,modificado:hoyISO()}); state.animales[key]=nA; await set(ref(db,"animales/"+key),nA); }
+    if(a0){ const nA=sinUndef({...a0,cat,sexo:(!a0.sexo||a0.sexo===sexoDeCat(catVieja)||a0.sexo===sexoDeCat(a0.cat))?sexoDeCat(cat):a0.sexo,modificado:hoyISO()}); state.animales[key]=nA; await set(ref(db,"animales/"+key),nA); }
     else { // la ficha no existe más (se borró): se vuelve a crear con lo que guardó el trabajo
       const b0=(contribs[0]&&contribs[0].base)||{}; const pr=(filas.find(l=>l.prev)||{}).prev||{};
       const nA=sinUndef({key,caravana:/^\d{12,}$/.test(key)?key:"",visual:key.startsWith("V_")?key.slice(2):"",campo:b0.campo||ss.campo||"",cat,sexo:sexoDeCat(cat),raza:"",ciclo:ss.ciclo||"",ingreso:ss.fecha,estado:"activo",origen:"manga",creado:hoyISO(),modificado:hoyISO(),origenNombre:pr.origenNombre||""});
@@ -5794,7 +5816,7 @@ window.mangaAltaRehacer=async function(i){ const M=MG(); const l=M.log[i]; if(!l
   mangaAltaEdCerrar(); const a=state.animales[l.alta]; const eid=a?(a.caravana||a.visual):l.alta; const raza=a?a.raza:""; const madre=a?a.madre:""; M._silencio=true; await mangaDeshacer(i); M._silencio=false; M.dupAviso=false; M.dupOk=false; M.editIdx=null; M.animal=null; M.nuevoEID=eid; if(raza)M.raza=raza; M.altaMadre=madre||""; toast("✏️ Ahora volvé a dar de alta al animal con la categoría correcta"); render(); mangaScrollArriba();
 };
 // ── Lecturas en espera: si se bastonea otro animal antes de registrar el que está en pantalla, no se pierde ninguno ──
-function mangaSiguienteCola(){ const M=MG(); if(!(M.cola&&M.cola.length))return; if((M.animal&&state.animales[M.animal])||M.nuevoEID)return; const eid=M.cola.shift(); setTimeout(()=>procesarLecturaBaston(eid),0); }
+function mangaSiguienteCola(){ const M=MG(); if(!(M.cola&&M.cola.length))return; if((M.animal&&state.animales[M.animal])||M.nuevoEID)return; const eid=M.cola.shift(); setTimeout(()=>procesarLecturaBaston(eid,"espera"),0); }
 window.mangaColaSeguir=function(){ mangaSiguienteCola(); render(); };
 window.mangaColaVaciar=function(){ const M=MG(); if(!(M.cola&&M.cola.length))return; if(!confirm("¿Descartar "+M.cola.length+" lectura(s) en espera? Esos animales NO quedan registrados: habría que volver a pasarles el bastón."))return; M.cola=[]; render(); };
 function mangaColaHtml(M){ const c=M.cola||[]; if(!c.length)return "";
@@ -5844,7 +5866,7 @@ async function guardarSesionManga(){
   const logS=M.log.map(l=>({key:l.key,nombre:l.nombre,txt:l.txt,ids:l.ids,lote:l.lote,prev:l.prev,tacto:l.tacto||"",estRepSel:l.estRepSel||"",ceDestAnim:l.ceDestAnim||"",peso:l.peso||"",alta:l.alta||null,fecha:l.fecha||M.fecha,...(l.campo2?{campo2:l.campo2}:{}),...(l.catOrig?{catOrig:l.catOrig}:{})}));
   if(prev.aprobado&&mangaRequiereAprobacion()&&JSON.stringify((prev.animales||[]).slice().sort())===JSON.stringify(M.grupo.slice().sort())&&(prev.log||[]).length===M.log.length)return; // ya aprobado y sin cambios reales: no pisar
   if(M.log.length===0&&!prev.id)return; // no guardar trabajos vacíos (solo configurados)
-  const ss={id:M.sesionId,fecha:M.fecha,campo:M.campo||"",campos:M.campos||[],ciclo:M.ciclo||"",modo:M.modo,cfg,log:logS,pendiente:mangaRequiereAprobacion()&&M.log.length>0&&(!prev.aprobado||M.log.length!==(prev.log||[]).length),lote:mangaRequiereAprobacion()?calcularLote(M):(prev.lote||null),aprobado:prev.aprobado||false,aprobadoEn:prev.aprobadoEn||"",aprobadoIds:prev.aprobadoIds||[],rechazado:false,tipos:M.modo==="mov"?[(M.movTipo==="ingreso"?"Ingreso ":"Egreso ")+M.movSub,...M.tipos]:M.tipos,productos:M.productos.map(p=>M.prodDosis[p]?p+" "+M.prodDosis[p]:p),animales:M.grupo,tactos,loteIds:M.loteIds||[],cambios:M.cambios||[],usuario:(state.sesion&&state.sesion.nombre)||"",actualizado:new Date().toISOString()};
+  const ss={id:M.sesionId,fecha:M.fecha,campo:M.campo||"",campos:M.campos||[],ciclo:M.ciclo||"",modo:M.modo,cfg,log:logS,pendiente:mangaRequiereAprobacion()&&M.log.length>0&&(!prev.aprobado||M.log.length!==(prev.log||[]).length),lote:mangaRequiereAprobacion()?calcularLote(M):(prev.lote||null),aprobado:prev.aprobado||false,aprobadoEn:prev.aprobadoEn||"",aprobadoIds:prev.aprobadoIds||[],rechazado:false,tipos:M.modo==="mov"?[(M.movTipo==="ingreso"?"Ingreso ":"Egreso ")+M.movSub,...M.tipos]:M.tipos,productos:M.productos.map(p=>M.prodDosis[p]?p+" "+M.prodDosis[p]:p),animales:M.grupo,tactos,loteIds:M.loteIds||[],cambios:M.cambios||[],diag:BDIAG.lect.slice(-160),diagTeclas:BDIAG.teclas,appVer:window.APP_VERSION||"",usuario:(state.sesion&&state.sesion.nombre)||"",actualizado:new Date().toISOString()};
   const limpio=limpioProfundo(ss); state.mangaSesiones[ss.id]=limpio;
   try{ await set(ref(db,"mangaSesiones/"+ss.id),limpio); }catch(e){ console.error("guardarSesionManga",e); toast("⚠️ No se pudo guardar el trabajo: "+(e&&e.message||e)); }
 }
