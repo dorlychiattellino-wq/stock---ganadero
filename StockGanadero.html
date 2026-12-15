@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.14-a";
+window.APP_VERSION="2026.12.15-b";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -3950,6 +3950,7 @@ function renderFichaAnimal(a,clist,razasList){
   <div class="br">
     <button class="bp" onclick="guardarAnimal()">💾 Guardar ficha</button>
     <button class="bs" onclick="sugerirPadreUI()">🧬 Sugerir padre por IATF</button>
+    ${esAdmin()?`<button class="bs" onclick="recaravanearFicha()" title="El animal perdió la caravana y tiene una nueva: pasa todo el historial a la caravana nueva">🔗 Recaravanear (perdió la caravana)</button>`:""}
     ${esAdmin()?`<button class="bs" style="color:#c82010" onclick="eliminarAnimal()">🗑️ Eliminar animal</button>`:""}
   </div>
 
@@ -4073,6 +4074,43 @@ window.crearAnimal=async function(){
   const pesoEl=document.getElementById("nu_peso"); const peso=pesoEl?parseFloat(pesoEl.value):NaN;
   if(peso>0){ const id=key+"_"+hoyISO()+"_"+Date.now().toString(36); const p={id,animal:key,fecha:hoyISO(),hora:new Date().toTimeString().slice(0,8),peso,origen:"manual",sesion:""}; state.pesadas[id]=p; await set(ref(db,"pesadas/"+id),p); }
   state.animNuevo=false; state.nuevoEID=""; state.animSel=key; toast("✅ Animal dado de alta"); render();
+};
+// ── Recaravaneo: el animal perdió la caravana y tiene una nueva ──
+// Pasa TODO el historial (ficha, pesadas, sanidad, trabajos de manga) a la caravana nueva. Si la nueva ya se había dado de alta como animal aparte, une las dos fichas.
+// No toca movimientos ni actividades: el stock y el Productivo quedan igual.
+async function recaravanearCore(old,newKey,newCar,newVis,dup,origenEv){ const viejaTxt=eidCorto(old.caravana)||old.visual||old.key;
+  const obs=[old.obs,"Recaravaneo "+fmtF(hoyISO())+": antes "+viejaTxt].filter(Boolean).join(" · ");
+  const nuevo=sinUndef({...(dup||{}),...old,key:newKey,caravana:newCar,visual:newVis,caravanaAnterior:[old.caravanaAnterior,old.caravana||old.visual].filter(Boolean).join(", "),corral:old.corral||(dup&&dup.corral)||"",obs,modificado:hoyISO()});
+  const mp={...state.pesadas}; for(const pz of pesadasDe(old.key)){ mp[pz.id]={...pz,animal:newKey}; await set(ref(db,"pesadas/"+pz.id),mp[pz.id]); } state.pesadas=mp;
+  const me={...state.eventos}; for(const e of Object.values(me)){ if(e&&e.animal===old.key){ me[e.id]={...e,animal:newKey}; await set(ref(db,"eventos/"+e.id),me[e.id]); } } state.eventos=me;
+  { const viejos=[old.caravana,old.key].filter(Boolean).map(normTxt); const ref2=newCar||newVis; for(const r of Object.values(state.iatf||{})){ if(r&&r.caravana&&viejos.includes(normTxt(r.caravana))&&ref2){ const n2={...r,caravana:ref2}; state.iatf[r.id]=n2; await set(ref(db,"iatf/"+r.id),n2); } } }
+  for(const ss of Object.values(state.mangaSesiones)){ if(!ss)continue; let cambio=false; let animales=ss.animales, log=ss.log, cambios=ss.cambios;
+    if(Array.isArray(animales)&&animales.includes(old.key)){ animales=[...new Set(animales.map(k=>k===old.key?newKey:k))]; cambio=true; }
+    if(Array.isArray(log)&&log.some(l=>l&&(l.key===old.key||(dup&&l.alta===newKey)))){ log=log.filter(l=>!(l&&dup&&l.alta===newKey)).map(l=>l&&l.key===old.key?{...l,key:newKey,nombre:nombreAnimal(nuevo)}:l); cambio=true; } // el "alta" de la caravana nueva se saca: no era un animal nuevo
+    if(Array.isArray(cambios)&&cambios.some(c=>c&&c.key===old.key)){ cambios=cambios.map(c=>c&&c.key===old.key?{...c,key:newKey}:c); cambio=true; }
+    if(cambio){ const n2={...ss,animales,log,...(cambios?{cambios}:{})}; state.mangaSesiones[ss.id]=n2; await set(ref(db,"mangaSesiones/"+ss.id),limpioProfundo(n2)); } }
+  delete state.animales[old.key]; await remove(ref(db,"animales/"+old.key)); state.animales[newKey]=nuevo; await set(ref(db,"animales/"+newKey),nuevo);
+  if(old.toroId&&state.toros[old.toroId]&&newCar){ const t={...state.toros[old.toroId],caravana:newCar}; state.toros[t.id]=t; await set(ref(db,"toros/"+t.id),t); }
+  const hora=new Date().toTimeString().slice(0,8); const ev={id:idEvento(newKey,hoyISO(),hora,"Recaravaneo")+"_"+Date.now().toString(36),animal:newKey,fecha:hoyISO(),hora,tipo:"Otro",producto:"Recaravaneo",dosis:"",enfermedad:"",obs:"Caravana anterior "+viejaTxt+" → "+nombreAnimal(nuevo),origen:origenEv||"manual"}; state.eventos[ev.id]=ev; await set(ref(db,"eventos/"+ev.id),ev);
+  return nuevo;
+}
+window.recaravanearFicha=async function(){
+  if(!esAdmin())return; const old=state.animales[state.animSel]; if(!old)return;
+  const txt=(prompt("RECARAVANEO de "+nombreAnimal(old)+" ("+(old.cat||"")+" · "+(old.campo||"")+")\n\nEste animal perdió la caravana y tiene una nueva.\n\nEscribí la caravana NUEVA.\n• Si ya está cargada en la app: alcanza con los últimos 6 dígitos (o el número completo).\n• Si es una electrónica que todavía no está cargada: los 15 dígitos.")||"").trim(); if(!txt)return;
+  const d=limpiarEID(txt); const soloDig=/^\d+$/.test(txt.replace(/\s/g,""));
+  const dup=state.animales[txt]||(soloDig?(state.animales[d]||state.animales[d.padStart(15,"0")]):null)||buscarAnimalRef(txt)||null;
+  if(dup&&dup.key===old.key)return alert("Esa es la caravana que este animal ya tiene.");
+  let newKey,newCar,newVis;
+  if(dup){ newKey=dup.key; newCar=dup.caravana||""; newVis=dup.visual||old.visual||""; }
+  else if(soloDig){ if(d.length!==15)return alert("No encontré ninguna ficha con la caravana "+txt+".\n\nSi es una electrónica que todavía no está cargada, escribí los 15 dígitos completos (escribiste "+d.length+")."); newKey=d; newCar=d; newVis=old.visual||""; }
+  else { newVis=txt.toUpperCase(); newKey=keyAnimal("",newVis); newCar=""; if(!newKey)return; }
+  const viejaTxt=eidCorto(old.caravana)||old.visual||old.key; const nP=k=>pesadasDe(k).length;
+  let msg;
+  if(dup){ msg="La caravana nueva YA tiene ficha:\n   "+nombreAnimal(dup)+" · "+(dup.cat||"")+" · "+(dup.campo||"")+" · cargada el "+fmtF(dup.creado||dup.ingreso||"")+" · "+nP(dup.key)+" pesada(s)\n\nSe van a UNIR las dos fichas en UNA sola:\n   • queda con la caravana nueva ("+nombreAnimal(dup)+")\n   • conserva todo el historial de "+viejaTxt+" ("+nP(old.key)+" pesada(s), sanidad, trabajos de manga) y lo de la nueva\n   • la caravana vieja "+viejaTxt+" deja de existir y queda anotada como \"caravana anterior\"\n"+((dup.cat||"")!==(old.cat||"")||(dup.campo||"")!==(old.campo||"")?"\n⚠️ OJO: no coinciden categoría o campo ("+(old.cat||"")+" · "+(old.campo||"")+" contra "+(dup.cat||"")+" · "+(dup.campo||"")+"). Queda lo de la ficha vieja. Revisá que sea el mismo animal.\n":"")+"\nNo cambia el stock. ¿Unir?"; }
+  else msg="¿Pasar "+viejaTxt+" a la caravana nueva "+(newCar?"…"+newCar.slice(-6):newVis)+"?\n\nQueda la misma ficha, con todo su historial, pero con la caravana nueva. La vieja queda anotada como \"caravana anterior\". No cambia el stock.";
+  if(!confirm(msg))return;
+  const nuevo=await recaravanearCore(old,newKey,newCar,newVis,dup,"manual");
+  state.animSel=newKey; toast("🔗 Recaravaneo hecho: "+viejaTxt+" → "+nombreAnimal(nuevo)); render();
 };
 window.eliminarAnimal=async function(){
   const a=state.animales[state.animSel]; if(!a)return;
@@ -5071,6 +5109,9 @@ function renderMangaAlta(M){
     <div class="km" style="margin:.2rem 0 .5rem">Se carga en <strong>${h(M.campo)}</strong>${M.modo==="mov"&&M.movTipo==="ingreso"?" por <strong>"+h(M.movSub)+"</strong>"+(M.movOrigen.nombre?" desde "+h(M.movOrigen.nombre):mangaTrEntrada(M)?" desde "+h(mangaOrigenCampo(M,null)):M.movCampo2?" desde "+h(M.movCampo2):""):" (no suma al stock por lote)"}.</div>
     ${limpiarEID(M.nuevoEID).length>=12?(()=>{const sinE=Object.values(state.animales).filter(x=>x&&(x.estado||"activo")==="activo"&&x.visual&&limpiarEID(x.caravana).length<12).sort((a,b)=>a.visual.localeCompare(b.visual,"es",{numeric:true})); return sinE.length?`<div style="background:#eef3f8;border:2px solid #1e4a7a;border-radius:10px;padding:.6rem;margin-bottom:.6rem"><strong style="color:#1e4a7a">🔗 ¿Es un animal que ya está cargado por su caravana visual?</strong> <span class="km">(vacas, vaquillonas, toros con IATF/tactos) — escribí la visual y la app une las dos caravanas conservando todo el historial</span>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.4rem"><input id="mg_recar" list="mg-visuales" value="${h(M.recarVisual||"")}" oninput="MG().recarVisual=this.value" onchange="MG().recarVisual=this.value" placeholder="Ej: BT627A025" style="width:200px;padding:.6rem;font-size:1.05rem;font-family:monospace;text-transform:uppercase"/><datalist id="mg-visuales">${sinE.map(x=>`<option value="${h(x.visual)}">${h(x.cat||"")} · ${h(x.campo||"")}${x.estadoRep?" · "+h(x.estadoRep):""}</option>`).join("")}</datalist><button style="${BTN_V};flex:0 0 auto;padding:.7rem 1rem;background:#1e4a7a" onclick="mangaRecaravanear()">🔗 UNIR con esa visual</button></div></div>`:"";})():""}
+    <div style="margin-bottom:.6rem">${M.recarAb?`<div style="background:#eef3f8;border:2px solid #1e4a7a;border-radius:10px;padding:.6rem"><strong style="color:#1e4a7a">🔗 Recaravaneo: este animal ya estaba cargado y perdió la caravana</strong> <span class="km">— escribí la caravana VIEJA; todo su historial pasa a la nueva. Vale solo para este animal.</span>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.4rem"><input id="mg_recar2" inputmode="numeric" placeholder="Vieja: últimos 6 dígitos" style="width:230px;padding:.6rem;font-size:1.1rem;font-family:monospace"/><button style="${BTN_V};flex:0 0 auto;padding:.7rem 1rem;background:#1e4a7a" onclick="mangaRecarPerdida()">🔗 UNIR con la vieja</button><button style="${BTN_G};flex:0 0 auto;padding:.7rem 1rem" onclick="mangaRecarTog()">No es recaravaneo</button></div>
+      <div class="km" style="margin-top:.3rem">¿No se sabe cuál era la vieja? Dale el alta normal: después se une desde la PC.</div></div>`:`<button style="${BTN_G};padding:.6rem 1rem;font-size:1rem" onclick="mangaRecarTog()">🔗 ¿Es un RECARAVANEO? (ya estaba cargado y perdió la caravana)</button>`}</div>
     ${esTern||cats.length>1?`<div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.5rem;align-items:center">
       ${esTern||cats.includes("Terneros")||cats===CATS?`<button style="${altaCat==="Terneros"?BTN_V:BTN_G};font-size:1.3rem;padding:1rem;flex:1;min-width:150px" onclick="mangaSelCat('Terneros')">♂ TERNERO</button>`:""}
       ${esTern||cats.includes("Terneras")||cats===CATS?`<button style="${altaCat==="Terneras"?BTN_V:BTN_G};font-size:1.3rem;padding:1rem;flex:1;min-width:150px" onclick="mangaSelCat('Terneras')">♀ TERNERA</button>`:""}
@@ -5401,8 +5442,9 @@ function mangaLeer(a,eidOrVisual){ const M=MG(); if(M.cfg){ alert("Primero tocá
       const yaReg=M.animal&&M.grupo.includes(M.animal)&&M.dupAviso&&!M.dupOk&&!Number.isInteger(M.editIdx); // cartel "ya pasó" sin elegir: no hay nada sin guardar
       if(!yaReg){ M.cola=M.cola||[]; if(!M.cola.includes(nuevo))M.cola.push(nuevo); try{ if(navigator.vibrate)navigator.vibrate([250,120,250]); }catch(e){} render(); mangaScrollArriba(); return; }
     } }
-  M.editIdx=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.recarVisual=""; M.peso=""; M.catEntAnim=mangaCatEntAuto(M,a); M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=M.ult?JSON.parse(JSON.stringify(M.ult)):null; M.altaCatSel=""; M._toroId=null; M.altaMadre="";
+  M.editIdx=null; M.campo2Anim=""; M.catOrigAnim=""; M.altaKey=null; M.dupAviso=false; M.dupOk=false; M.recarVisual=""; M.peso=""; M.catEntAnim=mangaCatEntAuto(M,a); M.recarAb=false; M.tactoRes=""; M.estRepSel=""; M.ceDestAnim=""; M.panel=""; M.extra=M.bajaOpen=false; M.over=M.ult?JSON.parse(JSON.stringify(M.ult)):null; M.altaCatSel=""; M._toroId=null; M.altaMadre="";
   if(a&&M.grupo.includes(a.key)){ M.repetidas=(M.repetidas||0)+1; M.animal=a.key; M.nuevoEID=""; M.dupAviso=true; render(); mangaScrollArriba(); return; }
+  if(!a&&/^\d{7,14}$/.test(String(eidOrVisual||"").trim())&&!confirm("⚠️ La caravana "+eidOrVisual+" tiene "+String(eidOrVisual).trim().length+" dígitos.\n\nUna electrónica tiene 15: lo más probable es que el bastón la haya leído incompleta o que falte un dígito.\n\nCANCELAR (recomendado): no se carga nada; volvé a pasar el bastón o escribí los últimos 6 dígitos.\nACEPTAR: es correcta así y la quiero dar de alta."))return;
   if(a){ M.animal=a.key; M.nuevoEID=""; } else { M.animal=null; M.nuevoEID=eidOrVisual; }
   balanzaTomarSiEstable(); render(); mangaScrollArriba(); 
   if(a&&M.auto&&!M.grupo.includes(a.key)){ const necesita=M.pesar||M.tipos.includes("Tacto")||((M.tipos.includes("Traslado de rodeo")||M.tipos.includes("Cambio de estado"))&&!a.estadoRep); if(!necesita){ mangaOk(); } } }
@@ -5766,7 +5808,7 @@ function mangaColaHtml(M){ const c=M.cola||[]; if(!c.length)return "";
   </div>`; }
 // ── Registro de cambios hechos en la manga a fichas que YA existían (sexo/categoría, raza, padre) ──
 // Queda guardado en el trabajo (ss.cambios) para saber después qué caravanas se corrigieron. No modifica nada por sí mismo.
-const CAMBIO_NOM={cat:"Categoría/sexo",raza:"Raza",padre:"Padre"};
+const CAMBIO_NOM={cat:"Categoría/sexo",raza:"Raza",padre:"Padre",caravana:"Recaravaneo"};
 function mangaAnotarCambio(M,a,campo,de,hasta){ try{
   if(!a||de===hasta)return; if((M.log||[]).some(l=>l.alta===a.key))return; // dada de alta en este mismo trabajo: no es un cambio sobre algo que ya estaba
   M.cambios=M.cambios||[]; const e=M.cambios.find(c=>c.key===a.key&&c.campo===campo);
@@ -5775,6 +5817,24 @@ function mangaAnotarCambio(M,a,campo,de,hasta){ try{
   guardarSesionManga(); }catch(err){ console.error("mangaAnotarCambio",err); } }
 function cambiosHtml(cambios,titulo){ const c=(cambios||[]).filter(x=>x&&x.key); if(!c.length)return "";
   return `<div id="mgCambios" style="background:#fff8ee;border:2px solid #e0a050;border-radius:8px;padding:.5rem .8rem;margin:.5rem 0"><strong style="color:#7a4010">✏️ ${h(titulo)} (${c.length})</strong><div style="font-size:.92rem;margin-top:.2rem;line-height:1.6">${c.map(x=>{ const an=state.animales[x.key]; return `<div><strong style="font-family:monospace">${h(an?(an.visual||eidCorto(an.caravana)||x.key):(x.nombre||x.key))}</strong> · ${h(CAMBIO_NOM[x.campo]||x.campo)}: ${h(x.de||"—")} → <strong>${h(x.a||"—")}</strong></div>`; }).join("")}</div></div>`; }
+window.mangaRecarTog=function(){ const M=MG(); M.recarAb=!M.recarAb; render(); if(M.recarAb)setTimeout(()=>{ const e=document.getElementById("mg_recar2"); if(e)e.focus(); },60); };
+window.mangaRecarPerdida=async function(){
+  const M=MG(); const eidRaw=M.nuevoEID; if(!eidRaw)return; const isE=limpiarEID(eidRaw).length>=12; const newKey=keyAnimal(isE?limpiarEID(eidRaw):"",isE?"":eidRaw); if(!newKey)return; if(state.animales[newKey])return alert("Esa caravana ya está cargada.");
+  const ref0=String((document.getElementById("mg_recar2")||{}).value||"").trim(); if(!ref0)return alert("Escribí la caravana VIEJA del animal (últimos 6 dígitos, o la visual).");
+  const old=buscarAnimalRef(ref0); if(!old)return alert("No encontré ningún animal con la caravana "+ref0+".\n\nRevisá el número. Si no se sabe cuál era la vieja, dale el alta normal: después se une desde la PC (ficha de la caravana vieja → Recaravanear).");
+  if((old.estado||"activo")!=="activo")return alert(nombreAnimal(old)+" figura dado de baja ("+old.estado+"). Revisá el número.");
+  const viejaTxt=eidCorto(old.caravana)||old.visual||old.key; const nuevaTxt=isE?newKey.slice(-6):String(eidRaw).toUpperCase();
+  if(!confirm("RECARAVANEO\n\n"+nombreAnimal(old)+" · "+(old.cat||"")+" · "+(old.campo||"")+(old.raza?" · "+old.raza:"")+"\npasa a tener la caravana nueva "+nuevaTxt+".\n\nConserva todo su historial (pesadas, sanidad, trabajos). La caravana vieja "+viejaTxt+" deja de existir.\n\n¿Es este el animal?"))return;
+  const yaPaso=M.grupo.includes(old.key);
+  const nuevo=await recaravanearCore(old,newKey,isE?newKey:"",isE?(old.visual||""):String(eidRaw).toUpperCase(),null,"manga");
+  M.log=M.log.map(l=>l.key===old.key?{...l,key:newKey,nombre:nombreAnimal(nuevo)}:l); M.grupo=[...new Set(M.grupo.map(k=>k===old.key?newKey:k))];
+  M.log.push({key:newKey,nombre:nombreAnimal(nuevo),txt:"🔗 recaravaneo: antes "+viejaTxt+" → ahora "+nuevaTxt,ids:{pesadas:[],eventos:[]},lote:[],recar:{old:old}});
+  M.cambios=M.cambios||[]; M.cambios.push({key:newKey,nombre:nombreAnimal(nuevo),campo:"caravana",de:viejaTxt,a:nuevaTxt,hora:mangaHora()});
+  toast("🔗 Recaravaneo: "+viejaTxt+" → "+nuevaTxt); M.recarAb=false; M.nuevoEID=""; M.animal=newKey; M.catEntAnim=mangaCatEntAuto(M,nuevo); M.dupAviso=yaPaso; M.dupOk=false; render(); mangaScrollArriba(); await guardarSesionManga();
+  if(yaPaso)return;
+  const necesita=M.pesar||M.tipos.includes("Tacto")||M.tipos.includes("Traslado de rodeo")||M.tipos.includes("Cambio de estado")||M.tipos.includes("IATF");
+  if(M.auto&&!necesita&&(M.modo==="mov"||M.tipos.length))await mangaOk();
+};
 async function guardarSesionManga(){
   const M=MG(); if(!M.sesionId)M.sesionId=uid();
   if(!M.log.length&&!state.mangaSesiones[M.sesionId])return; // sin nada registrado no se guarda (evita trabajos vacíos)
