@@ -118,7 +118,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.15-i";
+window.APP_VERSION="2026.12.17-a";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -4438,8 +4438,8 @@ window.eliminarEvento=async function(id){ if(!confirm("¿Eliminar esta actividad
 
 // ── Carga masiva ──
 function renderMasiva(lista){
-  const activos=lista.filter(a=>(a.estado||"activo")==="activo");
-  const f=state.filtAnim; const desc=[f.campo,f.cat,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · ")||"todos los activos";
+  const activos=lista.filter(a=>(a.estado||"activo")==="activo"); state._maKeys=activos.map(a=>a.key); // el grupo "Listado filtrado" es EXACTAMENTE lo que muestra el listado (con todos sus filtros, incluido corral y origen)
+  const f=state.filtAnim; const desc=[f.campo,f.corral?"corral "+f.corral:"",f.cat,f.ciclo,f.origen,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · ")||"todos los activos";
   const hoyManga=[];
   return `
 <div class="card" style="background:#eef3f8;border:1.5px solid #6a8ab0">
@@ -4452,8 +4452,9 @@ function renderMasiva(lista){
   <div class="fg">
     <label>Aplicar a<select id="ma_grupo"><option value="filtro">Listado filtrado: ${activos.length} animales (${h(desc)})</option>${sesionesMangaLista().map(x=>`<option value="ses:${x.id}">Manga ${fmtF(x.fecha)} ${h(x.campo||"")} (${(x.animales||[]).length})</option>`).join("")}<option value="lista">Caravanas que pego abajo</option></select></label>
     <label>Fecha<input id="ma_fecha" type="date" value="${hoyISO()}"/></label>
-    <label>Tipo<select id="ma_tipo">${TIPOS_EV.map(t=>`<option>${t}</option>`).join("")}</select></label>
-    <label>Producto / detalle<input id="ma_producto" placeholder="Ej: Moskithion"/></label>
+    <label>Tipo<select id="ma_tipo" onchange="maTipoCambio(this.value)">${maTipos().map(t=>`<option ${t===maTipoSel()?"selected":""}>${h(t)}</option>`).join("")}</select></label>
+    <label>Producto<select id="ma_producto" onchange="maProdSel(this.value)">${(()=>{ const pp=maProductos(maTipoSel()); return `<option value="">${pp.propios.length?"— Elegí —":"(sin producto)"}</option>`+(pp.propios.length?`<optgroup label="Para ${h(maTipoSel())}">${pp.propios.map(x=>`<option value="${h(x.nombre)}">${h(x.nombre)}</option>`).join("")}</optgroup>`:"")+(pp.otros.length?`<optgroup label="Otros productos cargados">${pp.otros.map(x=>`<option value="${h(x.nombre)}">${h(x.nombre)}${x.categoria?" · "+h(x.categoria):""}</option>`).join("")}</optgroup>`:""); })()}</select></label>
+    <label>Otro producto <span class="km">(si no está en la lista)</span><input id="ma_prodNuevo" autocomplete="off" placeholder="Escribilo y queda guardado"/></label>
     <label>Dosis (cc)<input id="ma_dosis" placeholder="Ej: 5 cc"/></label>
     <label>Enfermedad / motivo<input id="ma_enf"/></label>
     <label class="s2">Observación<input id="ma_obs"/></label>
@@ -4465,20 +4466,32 @@ function renderMasiva(lista){
 </div>`;
 }
 window.setFAnimMasiva=function(v){ state.masivaOpen=!!v; render(); };
+// Actividad masiva: el Tipo sale de las actividades que tenés cargadas en la app, y el Producto del catálogo de productos, filtrado por tipo.
+const MA_FUERA=["Tacto","Traslado de rodeo","Cambio de estado","Entore","IATF","Preñez","Cut","Vacias","2da oportunidad","Descarte","Selección a IATF","Pesaje","Destete","Pesaje de control","Nacimiento","Recuento"]; // tienen su propia carga (stock / productivo / pesadas): acá no
+function maTipos(){ return [...TIPOS_MANGA().filter(t=>!MA_FUERA.includes(t)),"Observación"]; }
+function maTipoSel(){ const l=maTipos(); return l.includes(state.maTipo)?state.maTipo:l[0]; }
+function maProductos(tipo){ const tipos=maTipos(); const propios=[],otros=[]; for(const x of catalogoProd()){ (x.categoria&&tipoParaProducto({prodTipo:{}},x.nombre,tipos)===tipo?propios:otros).push(x); } return {propios,otros}; }
+function maCatDeTipo(tipo){ const t=normTxt(tipo); return t.includes("vacun")?"Vacuna":(t.includes("antiparas")||t.includes("desparas"))?"Antiparasitario":t.includes("vitamin")?"Vitaminas / minerales":""; }
+window.maTipoCambio=function(t){ state.maTipo=t; const e=document.getElementById("ma_producto"); if(e)e.value=""; render(); };
+window.maProdSel=function(n){ const d=document.getElementById("ma_dosis"); if(d&&!d.value&&n){ const x=prodInfo(n); if(x&&x.dosis)d.value=x.dosis; } };
 window.aplicarMasiva=async function(){
   const g=id=>{const el=document.getElementById(id);return el?el.value.trim():"";};
-  const grupo=g("ma_grupo"), fecha=g("ma_fecha"), tipo=g("ma_tipo"), producto=g("ma_producto"); const campoFix=g("ma_campoFix"), catFix=g("ma_catFix");
+  const grupo=g("ma_grupo"), fecha=g("ma_fecha"), tipo=g("ma_tipo"); const campoFix=g("ma_campoFix"), catFix=g("ma_catFix");
+  const nuevoP=g("ma_prodNuevo"); let producto=nuevoP||g("ma_producto");
+  if(nuevoP){ const ya=catalogoProd().find(x=>normTxt(x.nombre)===normTxt(nuevoP)); if(ya)producto=ya.nombre; }
   const soloFix=(campoFix||catFix)&&!producto;
-  if(!fecha)return alert("Cargá la fecha."); if(!soloFix&&!producto&&!["Destete","Tacto","Parto","Servicio","Observación"].includes(tipo))return alert("Cargá el producto o detalle (o elegí una corrección de campo/categoría).");
+  if(!fecha)return alert("Cargá la fecha."); if(!soloFix&&!producto&&maProductos(tipo).propios.length)return alert("Elegí el producto de la lista, o escribilo en \"Otro producto\" (o elegí una corrección de campo/categoría).");
   let keys=[];
   if(grupo.startsWith("ses:")){ const ss=state.mangaSesiones[grupo.slice(4)]; keys=[...new Set((ss&&ss.animales)||[])]; }
   else if(grupo==="lista"){ const refs=g("ma_lista").split(/[\n,;\s]+/).filter(Boolean); const nf=[]; for(const r of refs){const a=buscarAnimalRef(r); if(a)keys.push(a.key); else nf.push(r);} keys=[...new Set(keys)]; if(nf.length&&!confirm("No encontré: "+nf.join(", ")+"\n\n¿Continuar con los "+keys.length+" encontrados?"))return; }
-  else { const f=state.filtAnim; keys=Object.values(state.animales).filter(a=>a&&(a.estado||"activo")==="activo"&&(!f.campo||a.campo===f.campo)&&(!f.cat||a.cat===f.cat)&&(!f.sexo||a.sexo===f.sexo)&&(!f.ciclo||cicloDe(a)===f.ciclo)&&(!f.raza||a.raza===f.raza)&&(!f.buscar||normTxt(a.visual).includes(normTxt(f.buscar))||limpiarEID(a.caravana).includes(f.buscar.replace(/\D/g,""))||normTxt(a.corral).includes(normTxt(f.buscar)))).map(a=>a.key); }
+  else { keys=(state._maKeys||[]).filter(k=>{ const a=state.animales[k]; return a&&(a.estado||"activo")==="activo"; }); }
   if(keys.length===0)return alert("El grupo está vacío.");
   if(campoFix||catFix){ if(!confirm("Vas a corregir "+(campoFix?"el campo a "+campoFix:"")+(campoFix&&catFix?" y ":"")+(catFix?"la categoría a "+catFix:"")+" en "+keys.length+" fichas, SIN mover el stock por lote. ¿Confirmás?"))return;
     const ma={...state.animales}; for(const k of keys){ const a=ma[k]; if(!a)continue; ma[k]=sinUndef({...a,...(campoFix?{campo:campoFix}:{}),...(catFix?{cat:catFix,sexo:a.sexo||sexoDeCat(catFix)}:{}),modificado:hoyISO()}); } state.animales=ma; await set(ref(db,"animales"),ma); toast("🛠️ "+keys.length+" fichas corregidas");
     if(soloFix){ render(); return; } }
-  if(!confirm("Vas a registrar \""+(producto||tipo)+"\" el "+fmtF(fecha)+" en "+keys.length+" animales. ¿Confirmás?"))return;
+  if(!confirm("Vas a registrar \""+tipo+(producto?": "+producto:"")+"\" el "+fmtF(fecha)+" en "+keys.length+" animales. ¿Confirmás?"))return;
+  if(nuevoP&&!catalogoProd().some(x=>normTxt(x.nombre)===normTxt(nuevoP))){ await guardarCatalogoProd([...(state.mangaCatalogo.productos||[]),{nombre:nuevoP,categoria:maCatDeTipo(tipo),dosis:""}]); } // el producto nuevo queda en el catálogo para la próxima
+  { const e=document.getElementById("ma_prodNuevo"); if(e)e.value=""; }
   const hora=new Date().toTimeString().slice(0,8); const me={...state.eventos}; let n=0;
   for(const k of keys){ const e={id:idEvento(k,fecha,hora,producto||tipo),animal:k,fecha,hora,tipo,producto,dosis:g("ma_dosis"),enfermedad:g("ma_enf"),obs:g("ma_obs"),origen:"masiva",sesion:""}; if(!me[e.id]){me[e.id]=e;n++;} }
   state.eventos=me; await set(ref(db,"eventos"),me); toast("🩺 Registrado en "+n+" animales"); render();
