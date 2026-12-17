@@ -120,7 +120,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.17-c";
+window.APP_VERSION="2026.12.17-d";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -3800,6 +3800,7 @@ function renderAnimales(){
   const all=Object.values(state.animales).filter(Boolean);
   const activos=all.filter(a=>(a.estado||"activo")==="activo");
   const razasList=[...new Set([...RAZAS,...all.map(a=>a.raza).filter(Boolean)])].sort();
+  const terminosB=(()=>{ const t=String(f.buscar||""); const soloNum=/^[\d\s,;]+$/.test(t); return t.split(soloNum?/[\s,;]+/:/[,;\n]+/).map(x=>normTxt(x).trim()).filter(Boolean); })(); // "296145, 296130" o "296145 296130" busca las dos
   const pMin=parseFloat(f.pesoMin)||0, pMax=parseFloat(f.pesoMax)||0; const upF=(pMin>0||pMax>0)?corrUltPesos():null; // filtro por último peso
   const lista=all.filter(a=>{
     if(f.estado&&(a.estado||"activo")!==f.estado)return false;
@@ -3811,8 +3812,8 @@ function renderAnimales(){
     if(upF){ const u=upF[a.key]; const pz=u?+u.peso:null; if(pz==null)return false; if(pMin>0&&pz<pMin)return false; if(pMax>0&&pz>pMax)return false; }
     if(f.sexo&&a.sexo!==f.sexo)return false;
     if(f.raza&&a.raza!==f.raza)return false;
-    if(f.buscar){ const q=normTxt(f.buscar); const qd=q.replace(/\D/g,""); const eid=limpiarEID(a.caravana);
-      const ok=(a.visual&&normTxt(a.visual).includes(q))||(qd.length>0&&eid.includes(qd))||normTxt(a.madre).includes(q)||normTxt(a.padre).includes(q)||normTxt(a.corral).includes(q);
+    if(terminosB.length){ const eid=limpiarEID(a.caravana); // varias caravanas separadas por coma: alcanza con que coincida una
+      const ok=terminosB.some(q=>{ const qd=/^[\d\s]+$/.test(q)?q.replace(/\D/g,""):""; return (a.visual&&normTxt(a.visual).includes(q))||(qd.length>0&&eid.includes(qd))||(!qd&&q.replace(/\D/g,"").length>=4&&eid.includes(q.replace(/\D/g,"")))||normTxt(a.madre).includes(q)||normTxt(a.padre).includes(q)||normTxt(a.corral).includes(q); });
       if(!ok)return false; }
     return true;
   }).sort((a,b)=>(a.campo||"").localeCompare(b.campo||"")||(a.cat||"").localeCompare(b.cat||"")||limpiarEID(a.caravana).localeCompare(limpiarEID(b.caravana)));
@@ -3882,7 +3883,7 @@ ${state.animNuevo?renderNuevoAnimal(clist,razasList):""}
   </div>
   ${pesEstHtml(lista,f)}
   <div class="fg" style="margin-top:.8rem">
-    <label class="s2">🔍 Buscar (caravana, visual, madre, padre, corral)<input id="an_buscar" value="${h(f.buscar)}" oninput="buscarAnimVivo(this.value)" onchange="setFAnim('buscar',this.value)" placeholder="Ej: 31, 296175 o BT627A180"/></label>
+    <label class="s2">🔍 Buscar (caravana, visual, madre, padre, corral)<input id="an_buscar" value="${h(f.buscar)}" oninput="buscarAnimVivo(this.value)" onchange="setFAnim('buscar',this.value)" placeholder="Una o varias separadas por coma: 296145, 296130, 109"/></label>
     <label>Campo<select onchange="setFAnim('campo',this.value)">${opts(clist,f.campo,"Todos")}</select></label>
     <label>Categoría<select onchange="setFAnim('cat',this.value)">${opts(CATS,f.cat,"Todas")}</select></label>
     <label>Ciclo<select onchange="setFAnim('ciclo',this.value)">${opts([...new Set([...ciclos(),...all.map(cicloDe).filter(Boolean)])].sort(),f.ciclo,"Todos")}</select></label>
