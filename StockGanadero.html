@@ -56,6 +56,8 @@ h3{font-size:.95rem;color:#2d4a1e;margin-bottom:.9rem;font-weight:700}
 .bs{background:#e8dfc8;color:#2d4a1e;border:1.5px solid #b8a888;border-radius:7px;padding:.5rem 1.1rem;font-size:.85rem;font-weight:600;cursor:pointer}
 .bi{background:none;border:none;cursor:pointer;font-size:.95rem;padding:.15rem}
 .tw{overflow-x:auto}
+.tw-arriba{transform:rotateX(180deg)} .tw-arriba>table{transform:rotateX(180deg)}
+.tw-arriba td:last-child,.tw-arriba th:last-child{position:sticky;right:0;z-index:1} .tw-arriba td:last-child{background:#fff;box-shadow:-2px 0 4px rgba(0,0,0,.08)} .tw-arriba th:last-child{background:#2d4a1e}
 table{width:100%;border-collapse:collapse;font-size:.81rem}
 th{background:#2d4a1e;color:#e8dfc8;padding:.45rem .65rem;text-align:left;font-weight:600;white-space:nowrap}
 td{padding:.4rem .65rem;border-bottom:1px solid #e8e0d0;vertical-align:middle}
@@ -118,7 +120,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.17-a";
+window.APP_VERSION="2026.12.17-c";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -3798,6 +3800,7 @@ function renderAnimales(){
   const all=Object.values(state.animales).filter(Boolean);
   const activos=all.filter(a=>(a.estado||"activo")==="activo");
   const razasList=[...new Set([...RAZAS,...all.map(a=>a.raza).filter(Boolean)])].sort();
+  const pMin=parseFloat(f.pesoMin)||0, pMax=parseFloat(f.pesoMax)||0; const upF=(pMin>0||pMax>0)?corrUltPesos():null; // filtro por último peso
   const lista=all.filter(a=>{
     if(f.estado&&(a.estado||"activo")!==f.estado)return false;
     if(f.campo&&a.campo!==f.campo)return false;
@@ -3805,6 +3808,7 @@ function renderAnimales(){
     if(f.ciclo&&cicloDe(a)!==f.ciclo)return false;
     if(f.origen&&(a.origenNombre||"")!==f.origen)return false;
     if(f.corral&&(f.corral==="(sin corral)"?!!(a.corral||"").trim():(a.corral||"").trim()!==f.corral))return false;
+    if(upF){ const u=upF[a.key]; const pz=u?+u.peso:null; if(pz==null)return false; if(pMin>0&&pz<pMin)return false; if(pMax>0&&pz>pMax)return false; }
     if(f.sexo&&a.sexo!==f.sexo)return false;
     if(f.raza&&a.raza!==f.raza)return false;
     if(f.buscar){ const q=normTxt(f.buscar); const qd=q.replace(/\D/g,""); const eid=limpiarEID(a.caravana);
@@ -3887,13 +3891,22 @@ ${state.animNuevo?renderNuevoAnimal(clist,razasList):""}
     <label>Raza<select onchange="setFAnim('raza',this.value)">${opts(razasList,f.raza,"Todas")}</select></label>
     <label>Corral<select onchange="setFAnim('corral',this.value)">${(()=>{ const cs=[...new Set(all.filter(a=>(!f.campo||a.campo===f.campo)&&(a.corral||"").trim()).map(a=>a.corral.trim()))].sort(); if(f.corral&&f.corral!=="(sin corral)"&&!cs.includes(f.corral))cs.push(f.corral); return opts([...cs,"(sin corral)"],f.corral||"","Todos"); })()}</select></label>
     <label>Estado<select onchange="setFAnim('estado',this.value)"><option value="">Todos</option>${EST_ANIM.map(([v,l])=>`<option value="${v}"${f.estado===v?" selected":""}>${l}</option>`).join("")}</select></label>
+    <label>Peso desde (kg)<input id="an_pmin" type="number" inputmode="decimal" placeholder="ej: 250" value="${h(f.pesoMin||"")}" onchange="setFAnim('pesoMin',this.value)"/></label>
+    <label>Peso hasta (kg)<input id="an_pmax" type="number" inputmode="decimal" placeholder="ej: 300" value="${h(f.pesoMax||"")}" onchange="setFAnim('pesoMax',this.value)"/></label>
   </div>
+  ${lista.length?(()=>{ const nm=animMarcados(lista).length; const tot=Object.keys(state.animMulti||{}).length; return `<div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.5rem 0;padding:.45rem .6rem;border-radius:8px;background:${nm?"#eaf5e0":"#f6f3ec"};border:1px solid ${nm?"#2d4a1e":"#d8d0c0"}">
+    <button class="bs" onclick="animMultiTodos(true)">☑ Marcar los ${Math.min(lista.length,600)} del listado</button>
+    <button class="bs" onclick="animMultiTodos(false)">☐ Desmarcar todos</button>
+    <span><strong>${nm}</strong> marcado${nm===1?"":"s"}${tot>nm?` <span class="km">(+${tot-nm} fuera de este filtro)</span>`:""}</span>
+    <span class="km" style="flex:1;min-width:200px">${nm?"Actividad masiva y Pesada estimada se aplican SOLO a los marcados.":"Si marcás animales, Actividad masiva y Pesada estimada se aplican solo a esos; sin marcar, a todo el listado."}</span></div>`; })():""}
   ${lista.length===0?`<p class="empty">Sin animales. Importá un Excel de Hook o cargá uno con "➕ Nuevo animal".</p>`:`
-  <div class="tw"><table>
-    <thead><tr><th>Caravana</th><th>Visual</th><th>Campo</th><th>Cat.</th><th>Ciclo</th><th>Sexo</th><th>Raza</th><th>Nac.</th><th>Último peso</th><th>ADPV</th><th>Madre</th><th>Padre</th><th>Origen</th><th>Últ. actividad</th><th></th></tr></thead>
+  <div class="tw tw-arriba" id="animTw"><table>
+    <thead><tr><th style="width:1%">☑</th><th>Caravana</th><th>Visual</th><th>Campo</th><th>Cat.</th><th>Ciclo</th><th>Sexo</th><th>Raza</th><th>Nac.</th><th>Último peso</th><th>ADPV</th><th>Madre</th><th>Padre</th><th>Origen</th><th>Últ. actividad</th><th></th></tr></thead>
     <tbody>${lista.slice(0,600).map(a=>{
       const ps=pesadasDe(a.key); const u=ps[ps.length-1]; const adpv=adpvDe(ps); const baja=(a.estado||"activo")!=="activo";
-      return `<tr style="${baja?"opacity:.5":""}${state.animSel===a.key?";background:#eaf5e0":""}">
+      const marc=!!(state.animMulti&&state.animMulti[a.key]);
+      return `<tr style="${baja?"opacity:.5":""}${state.animSel===a.key||marc?";background:#eaf5e0":""}">
+        <td><input type="checkbox" style="width:20px;height:20px" ${marc?"checked":""} onchange="animMultiSet('${h(a.key)}',this.checked)"/></td>
         <td style="font-family:monospace;white-space:nowrap"><strong>${h(eidCorto(a.caravana))||"—"}</strong>${limpiarEID(a.caravana).length>6?`<span class="km"> ${h(limpiarEID(a.caravana).slice(0,-6))}</span>`:""}</td>
         <td>${h(a.visual||"—")}</td><td>${h(a.campo||"—")}</td><td>${h(a.cat||"—")}</td><td class="km">${h(cicloDe(a)||"—")}</td><td>${a.sexo==="Hembra"?"♀":a.sexo==="Macho"?"♂":"—"}</td><td>${h(a.raza||"—")}</td>
         <td style="white-space:nowrap">${fmtF(a.fechaNac)}</td>
@@ -4265,11 +4278,11 @@ window.cancelarImportHook=function(){ state.importAnim=null; render(); };
 function pesEstGrupos(){ const g={}; for(const p of Object.values(state.pesadas||{})){ if(!p||p.origen!=="estimada"||!p.grupo)continue; const x=g[p.grupo]=g[p.grupo]||{id:p.grupo,fecha:p.fecha,peso:p.peso,n:0,nota:p.nota||""}; x.n++; } return Object.values(g).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")); }
 function pesEstDestino(keys,fecha){ const act=keys.map(k=>state.animales[k]).filter(a=>a&&(a.estado||"activo")==="activo"); const conF=new Set(Object.values(state.pesadas||{}).filter(p=>p&&p.fecha===fecha&&p.peso>0).map(p=>p.animal)); return {act,van:fecha?act.filter(a=>!conF.has(a.key)):act,ya:fecha?act.filter(a=>conF.has(a.key)).length:0}; }
 function pesEstHtml(lista,f){ state._animLista=lista.map(a=>a.key); const E=state.pesEst; if(!esAdmin()||!E||!E.ab)return "";
-  const d=pesEstDestino(state._animLista,E.fecha); const filt=[f.campo,f.corral?"corral "+f.corral:"",f.cat,f.ciclo,f.origen,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · "); const gs=pesEstGrupos();
+  const gk=animGrupoKeys(); const d=pesEstDestino(gk.keys,E.fecha); const filt=[f.campo,f.corral?"corral "+f.corral:"",f.cat,f.ciclo,f.origen,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · "); const gs=pesEstGrupos();
   return `<div style="background:#f4f8ee;border:1.5px solid #2d4a1e;border-radius:10px;padding:.7rem .9rem;margin-top:.7rem">
     <strong style="color:#2d4a1e">⚖️ Pesada estimada al grupo</strong>
     <p class="hint" style="margin:.2rem 0 .5rem">Carga la misma pesada (fecha y peso promedio) a <strong>todos los animales activos del listado de abajo</strong>, según los filtros que tengas puestos. Sirve cuando se pesó el lote junto (camión) antes de caravanear. Queda en cada ficha marcada como <em>estimada</em>. No cambia el stock, las actividades ni el Productivo.</p>
-    <div style="margin-bottom:.4rem">Listado actual: <strong>${d.act.length} animales activos</strong>${filt?" · filtros: "+h(filt):` · <span style="color:#c82010;font-weight:700">⚠️ sin filtros: son TODOS los animales. Filtrá por campo, categoría y ciclo.</span>`}${d.ya?` · <span class="km">${d.ya} ya tienen una pesada en esa fecha (se saltean)</span>`:""}</div>
+    <div style="margin-bottom:.4rem">${gk.marcados?"☑ Marcados":"Listado actual"}: <strong>${d.act.length} animales activos</strong>${filt?" · filtros: "+h(filt):` · <span style="color:#c82010;font-weight:700">⚠️ sin filtros: son TODOS los animales. Filtrá por campo, categoría y ciclo.</span>`}${d.ya?` · <span class="km">${d.ya} ya tienen una pesada en esa fecha (se saltean)</span>`:""}</div>
     <div class="fg">
       <label>Fecha de esa pesada<input type="date" id="pe_est_fecha" max="${hoyISO()}" value="${h(E.fecha||"")}" onchange="pesEstSet('fecha',this.value)"/></label>
       <label>Peso promedio (kg)<input type="number" step="0.5" inputmode="decimal" id="pe_est_peso" value="${h(E.peso||"")}" placeholder="Ej: 165" oninput="state.pesEst.peso=this.value"/></label>
@@ -4282,7 +4295,7 @@ window.pesEstTog=function(){ const E=state.pesEst=state.pesEst||{ab:false,fecha:
 window.pesEstSet=function(k,v){ if(!state.pesEst)return; state.pesEst[k]=v; render(); };
 window.pesEstAplicar=async function(){ const E=state.pesEst; if(!E||!esAdmin())return; const fecha=E.fecha; const peso=parseFloat(E.peso);
   if(!fecha||!(peso>0))return alert("Cargá la fecha y el peso promedio."); if(fecha>hoyISO())return alert("La fecha no puede ser futura.");
-  const d=pesEstDestino(state._animLista||[],fecha); if(!d.van.length)return alert("No hay animales para cargar: el listado está vacío o todos ya tienen una pesada en esa fecha.");
+  const d=pesEstDestino(animGrupoKeys().keys,fecha); if(!d.van.length)return alert("No hay animales para cargar: el listado está vacío o todos ya tienen una pesada en esa fecha.");
   const porCat={}; for(const a of d.van)porCat[a.cat||"(sin categoría)"]=(porCat[a.cat||"(sin categoría)"]||0)+1;
   if(!confirm("¿Cargar una pesada ESTIMADA de "+peso+" kg con fecha "+fmtF(fecha)+" a "+d.van.length+" animales?\n\n"+Object.entries(porCat).map(([c,n])=>c+": "+n).join("\n")+(d.ya?"\n\n("+d.ya+" se saltean porque ya tienen pesada ese día)":"")+"\n\nSe puede quitar después desde este mismo recuadro."))return;
   const grupo="est"+Date.now().toString(36); const nota=(E.nota||"").trim(); const mp={...state.pesadas};
@@ -4434,11 +4447,39 @@ window.guardarEventoFicha=async function(){
   const e={id:idEvento(a.key,fecha,hora,producto||tipo),animal:a.key,fecha,hora,tipo,producto,dosis:g("ev_dosis"),enfermedad:g("ev_enf"),obs:g("ev_obs"),origen:"manual",sesion:""};
   state.eventos[e.id]=e; await set(ref(db,"eventos/"+e.id),e); toast("🩺 Actividad registrada"); render();
 };
-window.eliminarEvento=async function(id){ if(!confirm("¿Eliminar esta actividad?"))return; delete state.eventos[id]; await remove(ref(db,"eventos/"+id)); render(); };
+// Una actividad masiva es un grupo de registros iguales (misma fecha, hora de carga, tipo y producto) con origen "masiva".
+function masivaClave(e){ return [e.fecha||"",e.hora||"",e.tipo||"",e.producto||""].join("|"); }
+function masivaGrupo(e){ if(!e||e.origen!=="masiva")return []; const k=masivaClave(e); return Object.values(state.eventos||{}).filter(x=>x&&x.origen==="masiva"&&masivaClave(x)===k); }
+function masivaLotes(){ const g={}; for(const e of Object.values(state.eventos||{})){ if(!e||e.origen!=="masiva")continue; const k=masivaClave(e); const x=g[k]=g[k]||{k,id:e.id,fecha:e.fecha,hora:e.hora,tipo:e.tipo,producto:e.producto,dosis:e.dosis||"",n:0}; x.n++; } return Object.values(g).sort((a,b)=>((b.fecha||"")+(b.hora||"")).localeCompare((a.fecha||"")+(a.hora||""))); }
+function evDlgCerrar(){ const d=document.getElementById("evDlg"); if(d)d.remove(); }
+window.evDlgCerrar=evDlgCerrar;
+async function masivaBorrar(lista){ const me={...state.eventos}; _renderPausa++; try{ for(const e of lista){ delete me[e.id]; state.eventos=me; await remove(ref(db,"eventos/"+e.id)); } } finally { _renderPausa=Math.max(0,_renderPausa-1); } }
+window.eliminarEventoUno=async function(id){ evDlgCerrar(); delete state.eventos[id]; await remove(ref(db,"eventos/"+id)); toast("🗑️ Actividad eliminada de esta caravana"); render(); };
+window.eliminarMasivaDe=async function(id){ evDlgCerrar(); if(!esAdmin())return; const e=state.eventos[id]; const g=masivaGrupo(e); if(!g.length)return; await masivaBorrar(g); toast("🗑️ Actividad masiva eliminada de "+g.length+" animales"); render(); };
+window.eliminarMasivaLote=function(id){ if(!esAdmin())return; const e=state.eventos[id]; const g=masivaGrupo(e); if(!g.length)return; if(!confirm("¿Eliminar la actividad masiva \""+e.tipo+(e.producto?": "+e.producto:"")+"\" del "+fmtF(e.fecha)+" de los "+g.length+" animales que la recibieron?\n\nSolo borra ese registro de las fichas. No toca stock ni otras actividades."))return; eliminarMasivaDe(id); };
+window.eliminarEvento=async function(id){ const e=state.eventos[id]; if(!e)return; const g=esAdmin()?masivaGrupo(e):[];
+  if(g.length<=1){ if(!confirm("¿Eliminar esta actividad?"))return; delete state.eventos[id]; await remove(ref(db,"eventos/"+id)); render(); return; }
+  evDlgCerrar(); const an=state.animales[e.animal]; const B="padding:.75rem 1rem;border-radius:10px;font-weight:800;font-size:1rem;cursor:pointer;width:100%;margin-top:.5rem";
+  const d=document.createElement("div"); d.id="evDlg"; d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:1rem";
+  d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:1.1rem;max-width:480px;width:100%;margin-top:8vh;border:3px solid #c82010">
+    <div style="font-size:1.2rem;font-weight:800;color:#2d4a1e">🗑️ Eliminar actividad</div>
+    <div style="margin:.4rem 0 .2rem"><strong>${h(e.tipo)}${e.producto?": "+h(e.producto):""}</strong> · ${fmtF(e.fecha)}</div>
+    <div class="km">Se cargó como actividad masiva en <strong>${g.length} animales</strong>. No toca stock ni otras actividades.</div>
+    <button style="${B};background:#fff;color:#2d4a1e;border:2px solid #2d4a1e" onclick="eliminarEventoUno('${h(id)}')">Solo de esta caravana${an?" ("+h(nombreAnimal(an))+")":""}</button>
+    <button style="${B};background:#c82010;color:#fff;border:2px solid #c82010" onclick="eliminarMasivaDe('${h(id)}')">De las ${g.length} caravanas</button>
+    <button style="${B};background:#f0ece4;color:#444;border:none;font-weight:600" onclick="evDlgCerrar()">Cancelar</button></div>`;
+  document.body.appendChild(d); };
 
+// ── Marcar animales en el listado (para aplicar acciones de grupo solo a esos) ──
+function animMarcados(lista){ const m=state.animMulti||{}; return lista.filter(a=>m[a.key]); }
+function animGrupoKeys(){ const all=state._animLista||[]; const m=state.animMulti||{}; const mk=all.filter(k=>m[k]); return {keys:mk.length?mk:all,marcados:mk.length}; } // marcados dentro del listado actual; si no hay, todo el listado
+function animRenderSinMover(){ const t=document.getElementById("animTw"); const sl=t?t.scrollLeft:0; render(); const t2=document.getElementById("animTw"); if(t2)t2.scrollLeft=sl; }
+window.animMultiSet=function(k,on){ state.animMulti=state.animMulti||{}; if(on)state.animMulti[k]=1; else delete state.animMulti[k]; animRenderSinMover(); };
+window.animMultiTodos=function(on){ if(!on){ state.animMulti={}; } else { state.animMulti=state.animMulti||{}; for(const k of (state._animLista||[]).slice(0,600))state.animMulti[k]=1; } animRenderSinMover(); };
 // ── Carga masiva ──
 function renderMasiva(lista){
-  const activos=lista.filter(a=>(a.estado||"activo")==="activo"); state._maKeys=activos.map(a=>a.key); // el grupo "Listado filtrado" es EXACTAMENTE lo que muestra el listado (con todos sus filtros, incluido corral y origen)
+  const marcM=animMarcados(lista).filter(a=>(a.estado||"activo")==="activo");
+  const activos=marcM.length?marcM:lista.filter(a=>(a.estado||"activo")==="activo"); state._maKeys=activos.map(a=>a.key); // el grupo "Listado filtrado" es EXACTAMENTE lo que muestra el listado (con todos sus filtros, incluido corral y origen)
   const f=state.filtAnim; const desc=[f.campo,f.corral?"corral "+f.corral:"",f.cat,f.ciclo,f.origen,f.sexo,f.raza,f.buscar?'"'+f.buscar+'"':""].filter(Boolean).join(" · ")||"todos los activos";
   const hoyManga=[];
   return `
@@ -4450,7 +4491,7 @@ function renderMasiva(lista){
   ${state.masivaOpen?`
   <p class="hint">Registra una misma actividad en un grupo. El grupo se arma con los filtros del listado de abajo (campo, categoría, búsqueda), con los animales pesados hoy en manga, o pegando caravanas.</p>
   <div class="fg">
-    <label>Aplicar a<select id="ma_grupo"><option value="filtro">Listado filtrado: ${activos.length} animales (${h(desc)})</option>${sesionesMangaLista().map(x=>`<option value="ses:${x.id}">Manga ${fmtF(x.fecha)} ${h(x.campo||"")} (${(x.animales||[]).length})</option>`).join("")}<option value="lista">Caravanas que pego abajo</option></select></label>
+    <label>Aplicar a<select id="ma_grupo"><option value="filtro">${marcM.length?"☑ Marcados en el listado":"Listado filtrado"}: ${activos.length} animales (${h(desc)})</option>${sesionesMangaLista().map(x=>`<option value="ses:${x.id}">Manga ${fmtF(x.fecha)} ${h(x.campo||"")} (${(x.animales||[]).length})</option>`).join("")}<option value="lista">Caravanas que pego abajo</option></select></label>
     <label>Fecha<input id="ma_fecha" type="date" value="${hoyISO()}"/></label>
     <label>Tipo<select id="ma_tipo" onchange="maTipoCambio(this.value)">${maTipos().map(t=>`<option ${t===maTipoSel()?"selected":""}>${h(t)}</option>`).join("")}</select></label>
     <label>Producto<select id="ma_producto" onchange="maProdSel(this.value)">${(()=>{ const pp=maProductos(maTipoSel()); return `<option value="">${pp.propios.length?"— Elegí —":"(sin producto)"}</option>`+(pp.propios.length?`<optgroup label="Para ${h(maTipoSel())}">${pp.propios.map(x=>`<option value="${h(x.nombre)}">${h(x.nombre)}</option>`).join("")}</optgroup>`:"")+(pp.otros.length?`<optgroup label="Otros productos cargados">${pp.otros.map(x=>`<option value="${h(x.nombre)}">${h(x.nombre)}${x.categoria?" · "+h(x.categoria):""}</option>`).join("")}</optgroup>`:""); })()}</select></label>
@@ -4462,7 +4503,8 @@ function renderMasiva(lista){
     <label>🛠️ Corregir la categoría de la ficha a<select id="ma_catFix">${opts(CATS,"","(no cambiar)")}</select><span class="km">Sin movimiento en el stock.</span></label>
     <label class="s2">Caravanas (solo si elegís "Caravanas que pego"): una por línea o separadas por coma<input id="ma_lista" placeholder="296175, 296176, BT627A180"/></label>
   </div>
-  <div class="br"><button class="bp" onclick="aplicarMasiva()">✅ Registrar en el grupo</button></div>`:""}
+  <div class="br"><button class="bp" onclick="aplicarMasiva()">✅ Registrar en el grupo</button></div>
+  ${(()=>{ const ls=masivaLotes().slice(0,12); if(!ls.length)return ""; return `<div style="margin-top:.8rem"><strong style="font-size:.9rem;color:#1e3a5a">Actividades masivas ya cargadas</strong> <span class="km">(las últimas ${ls.length})</span><div class="tw"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Producto</th><th>Dosis</th><th>Animales</th><th></th></tr></thead><tbody>${ls.map(x=>`<tr><td>${fmtF(x.fecha)} <span class="km">${h((x.hora||"").slice(0,5))}</span></td><td>${h(x.tipo)}</td><td><strong>${h(x.producto||"—")}</strong></td><td>${h(x.dosis||"")}</td><td><strong>${x.n}</strong></td><td>${esAdmin()?`<button class="bi" title="Eliminar esta actividad de todos los animales que la recibieron" onclick="eliminarMasivaLote('${h(x.id)}')">🗑️</button>`:""}</td></tr>`).join("")}</tbody></table></div></div>`; })()}`:""}
 </div>`;
 }
 window.setFAnimMasiva=function(v){ state.masivaOpen=!!v; render(); };
