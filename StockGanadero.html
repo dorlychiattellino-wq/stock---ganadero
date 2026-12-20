@@ -120,7 +120,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.18-a";
+window.APP_VERSION="2026.12.20-a";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -598,12 +598,13 @@ window.setFCorrHist=function(n){ const C=corrSt(); C.hist=C.hist||{}; if(C.hist[
 function corrTablaCorrales(campo,up,acciones){ const todos=corrAnimales(campo); const cats=corrCats(todos); const corrales=corrNombres(todos); const q=n=>h(n).replace(/'/g,"\\'");
   const C=corrSt(); const abiertos=C.hist||{}; const ncol=8+(acciones?1:0); const por=Object.keys(abiertos).length?corrPesadasPor():null;
   const comp=lista=>cats.map(c=>{ const n=lista.filter(a=>a.cat===c).length; return n?h(c)+" "+n:""; }).filter(Boolean).join(" · "); const sin=todos.filter(a=>!(a.corral||"").trim());
+  const encHtml=n=>{ const e=corrEncierreDe(campo,n); if(!e)return acciones?`<div class="km" style="font-weight:400;color:#a04a00">sin fecha de encierre (📝)</div>`:""; const dd=diasEntre(e,hoyISO()); return `<div style="font-weight:400;font-size:.85rem;white-space:nowrap;margin-top:.15rem">Encierre ${fmtF(e)} · <strong style="color:#2d4a1e;font-size:1rem">${dd} día${dd===1?"":"s"}</strong></div>`; };
   const bHist=(clave,li)=>li.length?` <button class="bi" style="font-size:.78rem;white-space:nowrap" title="Ver las pesadas de este corral por fecha y categoría" onclick="setFCorrHist('${q(clave)}')">📅 Pesadas ${abiertos[clave]?"▴":"▾"}</button>`:"";
   // debajo de cada corral: una fila por categoría (si tiene más de una) y, si se abre, el historial de pesadas
   const subCats=li=>{ const cs=cats.filter(c=>li.some(a=>a.cat===c)); if(cs.length<2)return ""; return cs.map(c=>corrFila(`<span style="padding-left:1.1rem;color:#5a5040">↳ ${h(c)}</span>`,li.filter(a=>a.cat===c),up,`<td></td>${acciones?"<td></td>":""}`).replace("<tr>",'<tr style="background:#faf8f3;font-size:.92em">')).join(""); };
   const hist=(clave,nombre,li)=>{ if(!abiertos[clave]||!por)return ""; const cs=cats.filter(c=>li.some(a=>a.cat===c)); return `<tr><td colspan="${ncol}" style="background:#f4f8ee;border-left:4px solid #2d4a1e;padding:.6rem .8rem"><div style="font-weight:800;color:#2d4a1e">📅 Pesadas de ${h(nombre)}</div><div class="km">Historial de los animales que hoy están en este corral. La ganancia y el ADPV de cada fecha comparan a cada animal con su pesada anterior.</div>${cs.length>1?corrHistTabla("Todo el corral",li,por):""}${cs.map(c=>corrHistTabla(h(c),li.filter(a=>a.cat===c),por)).join("")}</td></tr>`; };
   return `<div class="tw"><table><thead><tr><th>Corral</th><th>Animales</th><th>Pesados</th><th>Kg totales</th><th>Promedio</th><th>Mín / Máx</th><th>ADPV prom.</th><th>Composición</th>${acciones?"<th></th>":""}</tr></thead><tbody>
-    ${corrales.map(n=>{ const li=todos.filter(a=>(a.corral||"").trim()===n); const ds=corrDescDe(campo,n); return corrFila(`<strong>${h(n)}</strong>${bHist(n,li)}${ds?`<div class="km" style="font-weight:400;white-space:normal;max-width:260px">${h(ds)}</div>`:""}`,li,up,`<td class="km">${comp(li)}</td>${acciones?`<td class="ac" style="white-space:nowrap"><button class="bi" title="Ver los animales de este corral en la lista" onclick="setFCorr('corral','${q(n)}')">🔎</button> <button class="bi" title="Cambiar el nombre del corral" onclick="corrRenombrar('${q(n)}')">✏️</button> <button class="bi" title="Descripción del corral (aparte del nombre)" onclick="corrDescEditar('${q(n)}')">📝</button> <button class="bi" title="Deshacer el corral (los animales quedan sin corral)" onclick="corrVaciar('${q(n)}')">🗑️</button></td>`:""}`).replace("<tr>",'<tr style="border-top:2px solid #d8d0c0">')+subCats(li)+hist(n,n,li); }).join("")}
+    ${corrales.map(n=>{ const li=todos.filter(a=>(a.corral||"").trim()===n); const ds=corrDescDe(campo,n); return corrFila(`<strong>${h(n)}</strong>${bHist(n,li)}${ds?`<div class="km" style="font-weight:400;white-space:normal;max-width:260px">${h(ds)}</div>`:""}${encHtml(n)}`,li,up,`<td class="km">${comp(li)}</td>${acciones?`<td class="ac" style="white-space:nowrap"><button class="bi" title="Ver los animales de este corral en la lista" onclick="setFCorr('corral','${q(n)}')">🔎</button> <button class="bi" title="Cambiar el nombre del corral" onclick="corrRenombrar('${q(n)}')">✏️</button> <button class="bi" title="Descripción y fecha de encierre del corral" onclick="corrDescEditar('${q(n)}')">📝</button> <button class="bi" title="Deshacer el corral (los animales quedan sin corral)" onclick="corrVaciar('${q(n)}')">🗑️</button></td>`:""}`).replace("<tr>",'<tr style="border-top:2px solid #d8d0c0">')+subCats(li)+hist(n,n,li); }).join("")}
     ${sin.length||!corrales.length?corrFila(`<em>Sin corral</em>${bHist("(sin corral)",sin)}`,sin,up,`<td class="km">${comp(sin)}</td>${acciones?`<td class="ac"><button class="bi" title="Ver en la lista" onclick="setFCorr('corral','')">🔎</button></td>`:""}`).replace("<tr>",'<tr style="border-top:2px solid #d8d0c0">')+subCats(sin)+hist("(sin corral)","animales sin corral",sin):""}
     </tbody></table></div>`; }
 function corrFilaAnimal(a,i,up,check){ const u=up[a.key]; return `<tr>${check!==undefined?`<td><input type="checkbox" style="width:20px;height:20px" ${check?"checked":""} onchange="corrSel('${a.key}',this.checked)"/></td>`:""}<td>${i+1}</td><td style="font-family:monospace"><strong>${h(eidCorto(a.caravana)||"—")}</strong></td><td>${h(a.visual||"—")}</td><td>${h(a.cat||"")}</td><td>${h(a.sexo||sexoDeCat(a.cat))}</td><td style="white-space:nowrap">${u?`<strong>${corrNum(u.peso)} kg</strong> <span class="km">${fmtF(u.fecha)}${u.est?" ≈ est.":""}</span>`:"—"}</td><td style="white-space:nowrap">${u&&u.prev?`${corrNum(u.prev.peso)} kg <span class="km">${fmtF(u.prev.fecha)}${u.prev.est?" ≈ est.":""}</span>`:"—"}</td><td style="white-space:nowrap">${u&&u.adpv!==null?`${corrAdpv(u.adpv)} <span class="km">${(u.peso-u.prev.peso>=0?"+":"")+corrNum(u.peso-u.prev.peso)} kg en ${u.dias} d</span>`:"—"}</td><td>${(a.corral||"").trim()?`<strong>${h(a.corral)}</strong>`:`<span class="km">sin corral</span>`}</td></tr>`; }
@@ -664,26 +665,45 @@ window.corrMover=async function(dest){
   const C=corrSt(); if(dest===undefined){ const el=document.getElementById("corrDest"); dest=el?el.value.trim():""; if(!dest)return alert("Elegí o escribí el nombre del corral de destino."); }
   const lista=corrFiltrados().l.filter(a=>C.sel[a.key]); if(!lista.length)return alert("Marcá al menos un animal de la lista.");
   if(dest===""&&!confirm("¿Sacar del corral a los "+lista.length+" animales marcados?"))return;
+  if(dest)await corrEncierreAuto(C.campo,dest,hoyISO());
   for(const a of lista){ const n=sinUndef({...state.animales[a.key],corral:dest,modificado:hoyISO()}); state.animales[a.key]=n; await set(ref(db,"animales/"+a.key),n); }
   C.sel={}; toast(dest?"🧱 "+lista.length+" animales → corral "+dest:"🧱 "+lista.length+" animales quedaron sin corral"); render();
 };
 // Descripción de un corral (aparte del nombre). No toca animales ni stock.
 function corrDescKey(campo,corral){ return claveFB(String(campo||"")+"|"+String(corral||"")); }
-function corrDescDe(campo,corral){ const x=(state.corralDesc||{})[corrDescKey(campo,corral)]; return x&&x.desc?String(x.desc):""; }
-async function corrDescGuardar(campo,corral,desc){ const k=corrDescKey(campo,corral); state.corralDesc=state.corralDesc||{}; desc=String(desc||"").trim(); if(!desc){ if(state.corralDesc[k]){ delete state.corralDesc[k]; await remove(ref(db,"corralDesc/"+k)); } return; } const n={campo,corral,desc,actualizado:hoyISO()}; state.corralDesc[k]=n; await set(ref(db,"corralDesc/"+k),n); }
-window.corrDescEditar=async function(nombre){ const C=corrSt(); const act=corrDescDe(C.campo,nombre); const v=prompt("Descripción del corral \""+nombre+"\" (ej: Novillo pesado).\nDejala vacía para quitarla:",act); if(v===null)return; await corrDescGuardar(C.campo,nombre,v); toast(v.trim()?"📝 Descripción guardada":"📝 Descripción quitada"); render(); };
+function corrInfo(campo,corral){ return (state.corralDesc||{})[corrDescKey(campo,corral)]||{}; }
+function corrDescDe(campo,corral){ const x=corrInfo(campo,corral); return x.desc?String(x.desc):""; }
+function corrEncierreDe(campo,corral){ const x=corrInfo(campo,corral); return /^\d{4}-\d{2}-\d{2}$/.test(x.encierre||"")?x.encierre:""; }
+// Guarda los datos del corral (descripción y fecha de encierre). Solo cambia lo que se le pasa; si queda todo vacío, borra el registro.
+async function corrDatosGuardar(campo,corral,cambios){ const k=corrDescKey(campo,corral); state.corralDesc=state.corralDesc||{}; const act=state.corralDesc[k]||{}; const n={campo,corral,desc:String(act.desc||""),encierre:String(act.encierre||""),...cambios,actualizado:hoyISO()}; n.desc=String(n.desc||"").trim(); n.encierre=String(n.encierre||"").trim();
+  if(!n.desc&&!n.encierre){ if(state.corralDesc[k]){ delete state.corralDesc[k]; await remove(ref(db,"corralDesc/"+k)); } return; } state.corralDesc[k]=n; await set(ref(db,"corralDesc/"+k),n); }
+async function corrDescGuardar(campo,corral,desc){ return corrDatosGuardar(campo,corral,{desc}); }
+// Encierre automático: la primera vez que entran animales a un corral que estaba vacío y no tiene fecha, se anota esa fecha.
+async function corrEncierreAuto(campo,corral,fecha){ try{ corral=String(corral||"").trim(); if(!campo||!corral||corrEncierreDe(campo,corral))return; if(Object.values(state.animales||{}).some(a=>a&&(a.estado||"activo")==="activo"&&a.campo===campo&&(a.corral||"").trim()===corral))return; await corrDatosGuardar(campo,corral,{encierre:fecha||hoyISO()}); }catch(e){ console.error("corrEncierreAuto",e); } }
+function corrDlgCerrar(){ const d=document.getElementById("corrDlg"); if(d)d.remove(); }
+window.corrDlgCerrar=corrDlgCerrar;
+window.corrDescEditar=function(nombre){ const C=corrSt(); const ds=corrDescDe(C.campo,nombre), en=corrEncierreDe(C.campo,nombre); corrDlgCerrar(); const IN="width:100%;box-sizing:border-box;padding:.6rem;font-size:1.05rem;border:2px solid #2d4a1e;border-radius:8px;margin-top:.3rem";
+  const d=document.createElement("div"); d.id="corrDlg"; d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:1rem";
+  d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:1.1rem;max-width:480px;width:100%;margin-top:8vh;border:3px solid #2d4a1e">
+    <div style="font-size:1.2rem;font-weight:800;color:#2d4a1e">📝 ${h(nombre)}</div><div class="km" style="margin-bottom:.7rem">${h(C.campo)} · no cambia animales ni stock</div>
+    <label style="font-weight:700;display:block;margin-bottom:.7rem">Descripción<input id="corrDlgDesc" autocomplete="off" placeholder="Ej: Novillo pesado" value="${h(ds)}" style="${IN}"/></label>
+    <label style="font-weight:700;display:block">Fecha de encierre<input id="corrDlgEnc" type="date" max="${hoyISO()}" value="${h(en)}" style="${IN}"/></label>
+    <div class="km" style="margin:.3rem 0 .8rem">El día que los animales entraron al corral. Con esa fecha se cuentan los días de encierre. Dejala vacía para quitarla.</div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="bp" style="flex:1;padding:.7rem;font-size:1.05rem" onclick="corrDatosOk('${h(nombre).replace(/'/g,"\\'")}')">Guardar</button><button class="bs" style="padding:.7rem 1.2rem" onclick="corrDlgCerrar()">Cancelar</button></div></div>`;
+  document.body.appendChild(d); };
+window.corrDatosOk=async function(nombre){ const C=corrSt(); const desc=String((document.getElementById("corrDlgDesc")||{}).value||"").trim(); const enc=String((document.getElementById("corrDlgEnc")||{}).value||"").trim(); if(enc&&enc>hoyISO())return alert("La fecha de encierre no puede ser futura."); corrDlgCerrar(); await corrDatosGuardar(C.campo,nombre,{desc,encierre:enc}); toast("📝 Datos del corral guardados"); render(); };
 window.corrRenombrar=async function(viejo){
   const C=corrSt(); const nuevo=(prompt("Nuevo nombre para el corral \""+viejo+"\":",viejo)||"").trim(); if(!nuevo||nuevo===viejo)return;
   const li=corrAnimales(C.campo).filter(a=>(a.corral||"").trim()===viejo); const ya=corrAnimales(C.campo).filter(a=>(a.corral||"").trim()===nuevo).length;
   if(ya&&!confirm("Ya existe el corral \""+nuevo+"\" con "+ya+" animales. ¿Unir los dos corrales?"))return;
   for(const a of li){ const n=sinUndef({...state.animales[a.key],corral:nuevo,modificado:hoyISO()}); state.animales[a.key]=n; await set(ref(db,"animales/"+a.key),n); }
-  { const dv=corrDescDe(C.campo,viejo); if(dv){ if(!corrDescDe(C.campo,nuevo))await corrDescGuardar(C.campo,nuevo,dv); await corrDescGuardar(C.campo,viejo,""); } } // la descripción acompaña al corral
+  { const iv=corrInfo(C.campo,viejo); if(iv.desc||iv.encierre){ const inu=corrInfo(C.campo,nuevo); await corrDatosGuardar(C.campo,nuevo,{desc:inu.desc||iv.desc||"",encierre:inu.encierre||iv.encierre||""}); await corrDatosGuardar(C.campo,viejo,{desc:"",encierre:""}); } } // la descripción y la fecha de encierre acompañan al corral
   if(C.corral===viejo)C.corral=nuevo; toast("✏️ Corral renombrado: "+nuevo); render();
 };
 window.corrVaciar=async function(nombre){
   const C=corrSt(); const li=corrAnimales(C.campo).filter(a=>(a.corral||"").trim()===nombre); if(!confirm("¿Deshacer el corral \""+nombre+"\"? Sus "+li.length+" animales quedan sin corral (no se borra ningún animal)."))return;
   for(const a of li){ const n=sinUndef({...state.animales[a.key],corral:"",modificado:hoyISO()}); state.animales[a.key]=n; await set(ref(db,"animales/"+a.key),n); }
-  await corrDescGuardar(C.campo,nombre,"");
+  await corrDatosGuardar(C.campo,nombre,{desc:"",encierre:""});
   if(C.corral===nombre)C.corral="*"; toast("Corral deshecho"); render();
 };
 
@@ -5010,7 +5030,7 @@ async function registrarAnimal(M,a,inp){
   let c; if(M.modo==="mov"){ c=contribMov(Mx,a); if(acts.tipos.length){ const aAct=M.movTipo==="ingreso"?{...a,...c.anim}:a; /* en un ingreso, lo que se le hace hoy queda en el campo y la categoría con que entra */ const c2=contribAct(Mx,aAct,{...acts,tipos:acts.tipos.filter(t=>t!=="Traslado de rodeo")}); c={anim:{...c.anim,...c2.anim},lote:[...c.lote,...c2.lote],evs:c2.evs,txt:[c.txt,c2.txt].filter(Boolean).join(" · ")}; } } else c=contribAct(Mx,a,acts);
   if(c.txt)partes.push(c.txt);
   const prev={cat:a.cat,campo:a.campo,estado:a.estado||"activo",estadoRep:a.estadoRep||"",fechaBaja:a.fechaBaja||"",sexo:a.sexo||"",ingresoTipo:a.ingresoTipo||"",origenNombre:a.origenNombre||"",fechaTacto:a.fechaTacto||"",corral:a.corral||""};
-  const corrD=corrDestino(M,peso); if(corrD){ c.anim.corral=corrD.corral; partes.push("🧱 "+corrD.corral+(corrD.manual?" (a mano)":"")); }
+  const corrD=corrDestino(M,peso); if(corrD){ if((a.corral||"").trim()!==corrD.corral)await corrEncierreAuto(M.campo,corrD.corral,M.fecha); c.anim.corral=corrD.corral; partes.push("🧱 "+corrD.corral+(corrD.manual?" (a mano)":"")); }
   const iatfInfo=c.anim._iatf; delete c.anim._iatf; const iatfTacto=c.anim._iatfTacto; delete c.anim._iatfTacto;
   if(c_pesoDestete){ c.anim.pesoDestete=c_pesoDestete; c.anim.fechaDestete=M.fecha; }
   if(iatfTacto){ ids.iatfTacto=[]; for(const rid of iatfTacto.ids){ const r=state.iatf[rid]; if(!r)continue; ids.iatfTacto.push({id:rid,prev:r.resultado||"pendiente"}); const n={...r,resultado:iatfTacto.res,fechaTacto:M.fecha}; state.iatf[rid]=n; await set(ref(db,"iatf/"+rid),n); } }
@@ -5790,7 +5810,7 @@ window.sesionACorralOk=async function(id){ if(!esAdmin())return; const D=sesionC
   const sel=(document.getElementById("sesCorralSel")||{}).value||""; let dest=sel==="__nuevo__"?String((document.getElementById("sesCorralNuevo")||{}).value||"").trim():sel;
   if(!dest)return alert(sel==="__nuevo__"?"Escribí el nombre del corral nuevo.":"Elegí un corral de la lista, o \"Corral nuevo…\" para crear uno.");
   const igual=existentes.find(c=>normTxt(c)===normTxt(dest)); if(igual)dest=igual; // mismo nombre con otra mayúscula: es el corral que ya existe
-  sesionCorralCerrar();
+  sesionCorralCerrar(); await corrEncierreAuto(D.campo,dest,(D.ss&&D.ss.fecha)||hoyISO());
   let n=0; _renderPausa++; try{ for(const a of lista){ if((a.corral||"").trim()===dest)continue; const x=sinUndef({...state.animales[a.key],corral:dest,modificado:hoyISO()}); state.animales[a.key]=x; await set(ref(db,"animales/"+a.key),x); n++; } } finally { _renderPausa=Math.max(0,_renderPausa-1); }
   toast("🧱 "+lista.length+" animales en el corral "+dest+(n<lista.length?" ("+(lista.length-n)+" ya estaban)":"")); render();
 };
