@@ -120,7 +120,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.20-a";
+window.APP_VERSION="2026.12.30-a";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -481,6 +481,12 @@ function ciclos(){
     return anio>=2023;
   }))].sort();
 }
+function cuitDe(nombreCampo){
+  const c=Object.values(state.camposList).find(x=>x.nombre===nombreCampo);
+  return c&&c.cuit?c.cuit:"";
+}
+// Redibuja sin conservar lo que quedó escrito en Origen / CUIT / RENSPA / caravanas del formulario de movimientos
+function renderMovLimpio(){ state._movLimpio=true; try{ render(); } finally { state._movLimpio=false; } }
 function renspaDe(nombreCampo){
   const c=Object.values(state.camposList).find(x=>x.nombre===nombreCampo);
   return c&&c.renspa?c.renspa:"";
@@ -731,7 +737,7 @@ function render(){
   // Comparación de stock: si se está tipeando en la tabla, se recuerda el casillero para devolverle el foco y lo tipeado después de redibujar
   let _sc=null; { const ae=document.activeElement; if(ae&&ae.classList&&ae.classList.contains("sc-inp")){ _sc={k:ae.dataset.k,f:ae.dataset.f,val:ae.value}; try{ _sc.a=ae.selectionStart; _sc.b=ae.selectionEnd; }catch(e){} } }
   const saved={}; let focusId=null;
-  for(const id of preserveIds){ if(state._noPreservar&&/^(tr_(pre|cut|seg|dsc|dest)|ce_)/.test(id))continue; const el=document.getElementById(id);if(el){saved[id]=el.value;if(document.activeElement===el)focusId=id;}}
+  for(const id of preserveIds){ if(state._noPreservar&&/^(tr_(pre|cut|seg|dsc|dest)|ce_)/.test(id))continue; if(state._movLimpio&&/^(mo_|mgrp)/.test(id))continue; const el=document.getElementById(id);if(el){saved[id]=el.value;if(document.activeElement===el)focusId=id;}}
   // ¿Hay algun administrador dado de alta? Si no, pantalla de configuracion inicial
   if(adminsActivos().length===0 && Object.values(state.usuarios).filter(u=>u&&u.rol==="admin").length===0){
     root.innerHTML=buildSetup();
@@ -964,7 +970,7 @@ function renderMov(){
     <label class="s2" style="grid-column:1/-1">🐮 Caravanas del movimiento (opcional)
       <textarea id="mgrp" rows="2" placeholder="Pegá caravanas (completas, últimos dígitos o visuales) separadas por coma, espacio o línea. Si las cargás, la cantidad se completa sola y cada animal se da de alta / baja / recategoriza en su ficha." style="width:100%;border:1.5px solid #c8c0b0;border-radius:6px;padding:.45rem;font-family:monospace;font-size:.85rem;box-sizing:border-box">${h(state.movGrupoTxt||"")}</textarea>
       <div id="mtropa" style="font-size:.84rem;line-height:1.45;margin-top:.3rem"></div>
-      <div class="km">${state.manga.grupo.length?`<button type="button" class="bs" style="padding:.25rem .6rem;font-size:.78rem" onclick="usarGrupoMangaEnMov()">🐂 Usar grupo de manga (${state.manga.grupo.length})</button>`:""} <label style="display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:700;color:#2d4a1e;margin-right:.6rem;cursor:pointer"><input type="checkbox" style="width:18px;height:18px" ${tropaAutoOn()?"checked":""} onchange="tropaAutoSet('m',this.checked)"> Incluir las caravanas de la tropa</label><button type="button" class="bs" style="padding:.25rem .6rem;font-size:.78rem" onclick="traerCvTropa('m')">🐮 Traer las caravanas de este campo y categoría</button> Sin caravanas, el movimiento funciona como siempre (solo cantidad).</div>
+      <div class="km">${state.manga.grupo.length?`<button type="button" class="bs" style="padding:.25rem .6rem;font-size:.78rem" onclick="usarGrupoMangaEnMov()">🐂 Usar grupo de manga (${state.manga.grupo.length})</button>`:""} <label style="display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:700;color:#2d4a1e;margin-right:.6rem;cursor:pointer"><input type="checkbox" style="width:18px;height:18px" ${tropaAutoOn("m")?"checked":""} onchange="tropaAutoSet('m',this.checked)"> Incluir las caravanas de la tropa</label><button type="button" class="bs" style="padding:.25rem .6rem;font-size:.78rem" onclick="traerCvTropa('m')">🐮 Traer las caravanas de este campo y categoría</button> Sin caravanas, el movimiento funciona como siempre (solo cantidad).</div>
     </label>
     <label class="s2">Observaciones<input id="mob" list="obs-list-m" value="${ef?h(ef.obs||""):h(state.formMov.obs)}" placeholder="Opcional... (autocompletado de las anteriores)" autocomplete="off"/><datalist id="obs-list-m">${observaciones().map(o=>`<option value="${h(o)}"/>`).join("")}</datalist></label>
   </div>
@@ -1106,7 +1112,7 @@ ${renderGuiaAct()}
     ${ef?"":`<label id="agrpLbl" class="s2" style="grid-column:1/-1;${["Tacto","Traslado de rodeo","Cambio de estado"].includes(state.formAct.tipo)?"display:none":""}">🐮 Caravanas de la actividad (opcional)
       <textarea id="agrp" rows="2" placeholder="Pegá caravanas (completas, últimos dígitos o visuales) separadas por coma, espacio o línea. Si las cargás, la cantidad se completa sola y la actividad queda anotada en la ficha de cada animal." style="width:100%;border:1.5px solid #c8c0b0;border-radius:6px;padding:.45rem;font-family:monospace;font-size:.85rem;box-sizing:border-box"></textarea>
       <div id="atropa" style="font-size:.84rem;line-height:1.45;margin-top:.3rem"></div>
-      <div class="km"><label style="display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:700;color:#2d4a1e;margin-right:.6rem;cursor:pointer"><input type="checkbox" style="width:18px;height:18px" ${tropaAutoOn()?"checked":""} onchange="tropaAutoSet('a',this.checked)"> Incluir las caravanas de la tropa</label><button type="button" class="bs" style="padding:.25rem .6rem;font-size:.78rem" onclick="traerCvTropa('a')">🐮 Traer las caravanas de este campo y categoría</button> Sin caravanas, la actividad funciona como siempre (solo cantidad). Solo anota en las fichas: no cambia campo, categoría ni estado de los animales.</div>
+      <div class="km"><label style="display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:700;color:#2d4a1e;margin-right:.6rem;cursor:pointer"><input type="checkbox" style="width:18px;height:18px" ${tropaAutoOn("a")?"checked":""} onchange="tropaAutoSet('a',this.checked)"> Incluir las caravanas de la tropa</label><button type="button" class="bs" style="padding:.25rem .6rem;font-size:.78rem" onclick="traerCvTropa('a')">🐮 Traer las caravanas de este campo y categoría</button> Sin caravanas, la actividad funciona como siempre (solo cantidad). Solo anota en las fichas: no cambia campo, categoría ni estado de los animales.</div>
     </label>`}
   </div>
   <div id="trasladoPanel" style="${(ef?ef.tipo:state.formAct.tipo)==="Traslado de rodeo"?"":"display:none"};background:#eaf0f8;border:1.5px solid #5a8fc0;border-radius:8px;padding:1rem;margin-top:.5rem">
@@ -2799,8 +2805,8 @@ function buildModalCampos(){
           lista.map(([id,c])=>`
           <div class="campo-item${c.activo?"":" inactivo"}${sel===id?" sel":""}" onclick="selCampoModal('${id}')">
             <span>${state.editandoCampo===id?
-              `<input id="editCampoInput_${id}" value="${h(c.nombre)}" onclick="event.stopPropagation()" style="border:1.5px solid #3d6428;border-radius:5px;padding:.25rem .4rem;font-size:.88rem;width:130px" onkeydown="if(event.key==='Enter')guardarEditCampo('${id}')"/> <input id="editRenspaInput_${id}" value="${h(c.renspa||"")}" placeholder="Renspa" onclick="event.stopPropagation()" style="border:1.5px solid #3d6428;border-radius:5px;padding:.25rem .4rem;font-size:.82rem;width:140px"/>`
-              :`${h(c.nombre)}${c.renspa?` <small style="color:#888">· Renspa ${h(c.renspa)}</small>`:""}`}
+              `<input id="editCampoInput_${id}" value="${h(c.nombre)}" onclick="event.stopPropagation()" style="border:1.5px solid #3d6428;border-radius:5px;padding:.25rem .4rem;font-size:.88rem;width:130px" onkeydown="if(event.key==='Enter')guardarEditCampo('${id}')"/> <input id="editRenspaInput_${id}" value="${h(c.renspa||"")}" placeholder="Renspa" onclick="event.stopPropagation()" style="border:1.5px solid #3d6428;border-radius:5px;padding:.25rem .4rem;font-size:.82rem;width:140px"/> <input id="editCuitInput_${id}" value="${h(c.cuit||"")}" placeholder="CUIT" onclick="event.stopPropagation()" style="border:1.5px solid #3d6428;border-radius:5px;padding:.25rem .4rem;font-size:.82rem;width:120px"/>`
+              :`${h(c.nombre)}${c.renspa?` <small style="color:#888">· Renspa ${h(c.renspa)}</small>`:""}${c.cuit?` <small style="color:#888">· CUIT ${h(c.cuit)}</small>`:""}`}
             </span>
             <span style="display:flex;align-items:center;gap:.4rem">
               <span style="font-size:.75rem;color:${c.activo?"#3d6428":"#c84a28"}">${c.activo?"✅ Activo":"❌ Inactivo"}</span>
@@ -2812,6 +2818,7 @@ function buildModalCampos(){
       <div class="modal-add" style="flex-wrap:wrap">
         <input id="nuevoCampoInput" placeholder="Nombre del nuevo campo..." onkeydown="if(event.key==='Enter')agregarCampo()"/>
         <input id="nuevoRenspaInput" placeholder="Renspa (opcional)" style="flex:1;border:1.5px solid #c8c0b0;border-radius:6px;padding:.45rem .6rem;font-size:.85rem;font-family:inherit"/>
+        <input id="nuevoCuitInput" placeholder="CUIT (opcional)" style="flex:1;border:1.5px solid #c8c0b0;border-radius:6px;padding:.45rem .6rem;font-size:.85rem;font-family:inherit"/>
         <button class="bp" onclick="agregarCampo()">Agregar</button>
       </div>
       <div class="modal-footer-btns">
@@ -2844,7 +2851,7 @@ function attachEvents(){
   const fi=document.getElementById("fileRestaurar"); if(fi)fi.onchange=(e)=>{if(e.target.files&&e.target.files[0])restaurarBackup(e.target.files[0]);};
   // mov
   const sm=document.getElementById("submitMov"); if(sm)sm.onclick=doSubmitMov;
-  const cm=document.getElementById("cancelMov"); if(cm)cm.onclick=()=>{state.editMov=null;render();};
+  const cm=document.getElementById("cancelMov"); if(cm)cm.onclick=()=>{state.editMov=null;state.movGrupoTxt="";renderMovLimpio();};
   // act
   const sa=document.getElementById("submitAct"); if(sa)sa.onclick=doSubmitAct;
   try{ updTropa("m","render"); updTropa("a","render"); }catch(e){}
@@ -2872,10 +2879,10 @@ window.updMovTr=function(){
 };
 // ── Tropa del formulario (Movimientos / Actividades): stock, fichas con caravana y sin caravanear ──
 const _tropaAuto={m:"",a:"",mc:"",ac:""};
-function tropaAutoOn(){ try{ return localStorage.getItem("sg_tropaAuto")!=="0"; }catch(e){ return true; } }
+function tropaAutoOn(f){ try{ if(f==="m"){ const v=localStorage.getItem("sg_tropaAutoM"); if(v!==null)return v!=="0"; } return localStorage.getItem("sg_tropaAuto")!=="0"; }catch(e){ return true; } }
 // Tilde "Incluir las caravanas de la tropa": tildado trae todas; destildado deja la lista vacía (movimiento/actividad solo por cantidad) y no las vuelve a traer solas
 window.tropaAutoSet=function(f,on){
-  try{ localStorage.setItem("sg_tropaAuto",on?"1":"0"); }catch(e){}
+  try{ localStorage.setItem(f==="m"?"sg_tropaAutoM":"sg_tropaAuto",on?"1":"0"); }catch(e){}
   if(on){ updTropa(f,"btn"); return; }
   const ta=document.getElementById(f==="m"?"mgrp":"agrp"), ca=document.getElementById(f==="m"?"mca":"aca");
   if(ta){ ta.value=""; if(f==="m")state.movGrupoTxt=""; } if(ca&&ca.value===_tropaAuto[f+"c"])ca.value=""; _tropaAuto[f]=""; _tropaAuto[f+"c"]="";
@@ -2906,10 +2913,10 @@ window.updTropa=function(f,modo){
     if(t.otras>0&&!confirm("En "+o.campo+" hay "+t.todas.length+" "+o.cat+" con ficha; "+t.fichas.length+" son del ciclo "+o.ciclo+".\n\nAceptar = traer solo los "+t.fichas.length+" del ciclo "+o.ciclo+"\nCancelar = traer los "+t.todas.length))lista=t.todas;
     if(ta.value.trim()&&!eraAuto&&!confirm("Ya hay caravanas escritas a mano. ¿Reemplazarlas por las "+lista.length+" de la tropa?"))lista=null;
   }
-  if(lista&&(modo==="btn"||(modo==="change"&&o.auto&&tropaAutoOn()&&(eraAuto||!ta.value.trim())))){
+  if(lista&&(modo==="btn"||(modo==="change"&&o.auto&&tropaAutoOn(f)&&(eraAuto||!ta.value.trim())))){
     const txt=lista.map(a=>a.caravana||a.visual||a.key).join("\n"); ta.value=txt; _tropaAuto[f]=txt; if(f==="m")state.movGrupoTxt=txt;
     const nc=String(Math.max(t.stock,lista.length)); if(ca&&(modo==="btn"||!ca.value||ca.value===_tropaAuto[f+"c"])){ ca.value=nc; _tropaAuto[f+"c"]=nc; }
-  } else if(modo==="change"&&(!o.auto||!tropaAutoOn())) limpiar();
+  } else if(modo==="change"&&(!o.auto||!tropaAutoOn(f))) limpiar();
   const enLista=ta.value.trim()?new Set(ta.value.trim().split(/[\s,;]+/).filter(Boolean)).size:0; const cant=ca&&ca.value?parseInt(ca.value)||0:0; const sin=t.stock-t.fichas.length;
   let html=`<div style="background:#eef3f8;border:1.5px solid #6a8ab0;border-radius:8px;padding:.4rem .6rem">📊 <b>${h(o.campo)} / ${h(o.cat)}${o.ciclo?" / "+h(o.ciclo):""}</b>: stock <b>${t.stock}</b> · con caravana <b>${t.fichas.length}</b> · sin caravanear <b style="color:${sin>0?"#a04a00":sin<0?"#b00020":"#2d4a1e"}">${sin}</b>`;
   if(sin<0)html+=`<br>⚠️ Hay más fichas (${t.fichas.length}) que stock (${t.stock}) para ese campo, categoría y ciclo: revisá antes de guardar.`;
@@ -3226,7 +3233,7 @@ window.updPar=function(k,v){
   const el=document.getElementById("rv_"+k);
   if(el)el.textContent=v+(k==="kgAnimal"||k==="kgTernero"?" kg":"%");
 };
-window.editMovBtn=function(id){state.editMov=state.mov[id];render();};
+window.editMovBtn=function(id){state.editMov=state.mov[id];renderMovLimpio();};
 // ── Alertas: desplegables (solo el título a la vista) y con varios detalles ──
 function alertaDetalles(al){ const m=Array.isArray(al&&al.mensajes)?al.mensajes:[]; const sb=Array.isArray(al&&al.subs)?al.subs:[]; const n=Math.max(m.length,sb.length); const l=[]; for(let i=0;i<n;i++){ const sub=String(sb[i]||"").trim(), txt=String(m[i]||"").trim(); if(sub||txt)l.push({sub,txt}); } return l.length?l:(al&&al.mensaje?[{sub:"",txt:al.mensaje}]:[]); }
 function alertaCuerpo(al,c){ const det=alertaDetalles(al); const ab=!!(state.alAbiertas&&state.alAbiertas[al.id]); const conSub=det.some(d=>d.sub);
@@ -3510,9 +3517,11 @@ window.agregarCampo=async function(){
   const existe=Object.values(state.camposList).some(c=>c.nombre.toLowerCase()===nombre.toLowerCase());
   if(existe)return alert("Ese campo ya existe.");
   const id=uid();
-  await set(ref(db,`campos/${id}`),{id,nombre,renspa,activo:true});
+  const inpC=document.getElementById("nuevoCuitInput"); const cuit=(inpC?inpC.value:"").trim();
+  await set(ref(db,`campos/${id}`),{id,nombre,renspa,cuit,activo:true});
   if(inp)inp.value="";
   if(inpR)inpR.value="";
+  if(inpC)inpC.value="";
   toast("✅ Campo '"+nombre+"' agregado");
 };
 window.iniciarEditCampo=function(id){state.editandoCampo=id;render();setTimeout(()=>{const inp=document.getElementById("editCampoInput_"+id);if(inp){inp.focus();inp.select();}},50);};
@@ -3527,7 +3536,8 @@ window.guardarEditCampo=async function(id){
   const c=state.camposList[id];
   if(!c)return;
   // Update campo name in Firebase
-  await set(ref(db,`campos/${id}`),{...c,nombre:nuevoNombre,renspa:nuevoRenspa});
+  const inpC=document.getElementById("editCuitInput_"+id); const nuevoCuit=inpC?inpC.value.trim():(c.cuit||"");
+  await set(ref(db,`campos/${id}`),{...c,nombre:nuevoNombre,renspa:nuevoRenspa,cuit:nuevoCuit});
   // Also update all movimientos and actividades with old name
   const oldNombre=c.nombre;
   const movsToUpdate=Object.values(state.mov).filter(m=>m.campo===oldNombre);
@@ -3576,13 +3586,13 @@ function doSubmitMov(){
   // Traslado entre campos propios: se guardan los dos registros (egreso en origen + ingreso en destino)
   const esTr=/^Traslado/.test(sub); const otro=esTr?(document.getElementById("mtr2")||{}).value||"":"";
   if(esTr&&!otro)return alert("Elegí el otro campo del traslado.");
-  if(esTr){ e.trOtro=otro; if(sub==="Traslado salida")e.destino=otro; else e.origen=e.origen||{nombre:otro,cuit:"",renspa:renspaDe(otro)||""}; }
+  if(esTr){ e.trOtro=otro; if(sub==="Traslado salida")e.destino=otro; else e.origen=e.origen||{nombre:otro,cuit:cuitDe(otro),renspa:renspaDe(otro)||""}; }
   let espejo=null;
   if(esTr&&!state.editMov){
     const origenCampo=sub==="Traslado salida"?campo:otro, destinoCampo=sub==="Traslado salida"?otro:campo;
     espejo={fecha,cat,ciclo,cant:cantFinal,obs,id:uid(),trOtro:campo,espejo:e.id,
       campo:otro, tipo:sub==="Traslado salida"?"ingreso":"egreso", sub:sub==="Traslado salida"?"Traslado entrada":"Traslado salida"};
-    if(espejo.tipo==="ingreso")espejo.origen={nombre:origenCampo,cuit:"",renspa:renspaDe(origenCampo)||""}; else espejo.destino=destinoCampo;
+    if(espejo.tipo==="ingreso")espejo.origen={nombre:origenCampo,cuit:cuitDe(origenCampo),renspa:renspaDe(origenCampo)||""}; else espejo.destino=destinoCampo;
     e.espejo=espejo.id;
   }
   // Cambio de categoría con la otra categoría elegida: egreso de la vieja + ingreso de la nueva, mismo campo
@@ -3591,10 +3601,10 @@ function doSubmitMov(){
   if(cat2){ espejo={fecha,campo,cat:cat2,ciclo,cant:cantFinal,obs,id:uid(),espejo:e.id,ccEspejo:true,tipo:tipo==="egreso"?"ingreso":"egreso",sub:"Cambio Categoria"}; e.espejo=espejo.id; e.ccEspejo=true; }
   // Si se edita un traslado con espejo, el otro registro recibe los mismos datos comunes (fecha, categoría, ciclo, cantidad, obs)
   let espejoEd=null;
-  if(state.editMov&&e.espejo&&state.mov[e.espejo]){ const m2=state.mov[e.espejo]; espejoEd=e.ccEspejo?{...m2,fecha,campo,ciclo,cant:cantFinal,obs}:{...m2,fecha,cat,ciclo,cant:cantFinal,obs}; if(esTr&&otro){ espejoEd.campo=otro; espejoEd.trOtro=campo; if(espejoEd.tipo==="ingreso")espejoEd.origen={nombre:campo,cuit:"",renspa:renspaDe(campo)||""}; else espejoEd.destino=campo; } }
+  if(state.editMov&&e.espejo&&state.mov[e.espejo]){ const m2=state.mov[e.espejo]; espejoEd=e.ccEspejo?{...m2,fecha,campo,ciclo,cant:cantFinal,obs}:{...m2,fecha,cat,ciclo,cant:cantFinal,obs}; if(esTr&&otro){ espejoEd.campo=otro; espejoEd.trOtro=campo; if(espejoEd.tipo==="ingreso")espejoEd.origen={nombre:campo,cuit:cuitDe(campo),renspa:renspaDe(campo)||""}; else espejoEd.destino=campo; } }
   saveMov(e).then(async()=>{ if(espejo)await saveMov(espejo); if(espejoEd){ await saveMov(espejoEd); toast(e.ccEspejo?"🔁 Se actualizó también el registro espejo ("+espejoEd.cat+")":"🔀 Se actualizó también el registro espejo en "+espejoEd.campo); } if(og)await guardarOrigen(og);
     if(refs.length){ const ing=e.tipo==="ingreso"?e:espejo; if(ing)await aplicarMovAGrupo(ing,refs); else await aplicarMovAGrupo(e,refs); }
-    state.editMov=null;state.movGrupoTxt="";clearFormMov();render(); if(espejo&&espejo.ccEspejo)toast("🔁 Cambio de categoría guardado en "+e.campo+": egreso de "+(e.tipo==="egreso"?e.cat:espejo.cat)+" + ingreso de "+(e.tipo==="ingreso"?e.cat:espejo.cat)); else if(espejo)toast("🔀 Traslado guardado: egreso en "+(e.tipo==="egreso"?e.campo:espejo.campo)+" + ingreso en "+(e.tipo==="ingreso"?e.campo:espejo.campo)); });
+    state.editMov=null;state.movGrupoTxt="";_tropaAuto.m="";_tropaAuto.mc="";try{localStorage.setItem("sg_tropaAutoM","0");}catch(_e){}clearFormMov();renderMovLimpio(); if(espejo&&espejo.ccEspejo)toast("🔁 Cambio de categoría guardado en "+e.campo+": egreso de "+(e.tipo==="egreso"?e.cat:espejo.cat)+" + ingreso de "+(e.tipo==="ingreso"?e.cat:espejo.cat)); else if(espejo)toast("🔀 Traslado guardado: egreso en "+(e.tipo==="egreso"?e.campo:espejo.campo)+" + ingreso en "+(e.tipo==="ingreso"?e.campo:espejo.campo)); });
 }
 function doSubmitAct(){
   const fecha=document.getElementById("af").value;
@@ -4720,8 +4730,8 @@ window.setFAnimMgProdTipo=function(p,t){ const M=MG(); M.prodTipo={...(M.prodTip
 function mangaActsDe(M){ return M.over?M.over:{tipos:M.tipos,productos:M.productos,prodDosis:M.prodDosis}; }
 function PRODS_MANGA(){ return catalogoProd().map(p=>p.nombre); }
 function prodTexto(acts){ const d=acts.prodDosis||{}; return (acts.productos||[]).map(p=>d[p]?p+" "+d[p]:p).join(", "); }
-function origenesLista(){ const propios=campos().map(c=>({id:"campo_"+c,nombre:c,cuit:"",renspa:(typeof renspaDe==="function"?renspaDe(c):"")||""})); const ext=Object.values(state.origenes).filter(Boolean); const map={}; for(const o of [...propios,...ext])map[o.nombre]={...(map[o.nombre]||{}),...o}; return Object.values(map).sort((a,b)=>a.nombre.localeCompare(b.nombre)); }
-window.autoOrigen=function(nombre){ const o=origenesLista().find(x=>normTxt(x.nombre)===normTxt(nombre)); if(!o)return; const c=document.getElementById("mo_cuit"), r=document.getElementById("mo_renspa"); if(c&&!c.value)c.value=o.cuit||""; if(r&&!r.value)r.value=o.renspa||""; };
+function origenesLista(){ const propios=campos().map(c=>({id:"campo_"+c,nombre:c,cuit:cuitDe(c),renspa:(typeof renspaDe==="function"?renspaDe(c):"")||""})); const ext=Object.values(state.origenes).filter(Boolean); const map={}; for(const o of [...propios,...ext])map[o.nombre]={...(map[o.nombre]||{}),...o}; return Object.values(map).sort((a,b)=>a.nombre.localeCompare(b.nombre)); }
+window.autoOrigen=function(nombre){ const o=origenesLista().find(x=>normTxt(x.nombre)===normTxt(nombre)); if(!o)return; const c=document.getElementById("mo_cuit"), r=document.getElementById("mo_renspa"); const pon=(el,v)=>{ if(!el)return; if(v){ el.value=v; el.dataset.auto=v; } else if(!el.value||el.value===el.dataset.auto){ el.value=""; el.dataset.auto=""; } }; pon(c,o.cuit||""); pon(r,o.renspa||""); };
 function leerOrigen(){ const g=id=>{const el=document.getElementById(id);return el?el.value.trim():"";}; const nombre=g("mo_nom"),cuit=g("mo_cuit"),renspa=g("mo_renspa"); if(!nombre&&!cuit&&!renspa)return null; return {nombre,cuit,renspa}; }
 async function guardarOrigen(o){ if(!o||!o.nombre)return; if(campos().some(c=>normTxt(c)===normTxt(o.nombre)))return; const ex=Object.values(state.origenes).find(x=>x&&normTxt(x.nombre)===normTxt(o.nombre)); const id=ex?ex.id:uid(); const n={id,nombre:o.nombre,cuit:o.cuit||(ex?ex.cuit:"")||"",renspa:o.renspa||(ex?ex.renspa:"")||""}; state.origenes[id]=n; await set(ref(db,"origenes/"+id),n); }
 
