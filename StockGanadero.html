@@ -120,7 +120,7 @@ header{background:#fff!important;box-shadow:none!important;border-bottom:2px sol
 
 <script>
 // Guardar la app en el dispositivo para poder abrirla sin señal (requiere subir sw.js junto al HTML)
-window.APP_VERSION="2026.12.30-a";
+window.APP_VERSION="2026.12.30-b";
 window.actualizarApp=async function(){
   try{ if("serviceWorker" in navigator){ const regs=await navigator.serviceWorker.getRegistrations(); for(const r of regs)await r.unregister(); } }catch(e){}
   try{ if(window.caches){ const ks=await caches.keys(); for(const k of ks)await caches.delete(k); } }catch(e){}
@@ -3540,11 +3540,16 @@ window.guardarEditCampo=async function(id){
   await set(ref(db,`campos/${id}`),{...c,nombre:nuevoNombre,renspa:nuevoRenspa,cuit:nuevoCuit});
   // Also update all movimientos and actividades with old name
   const oldNombre=c.nombre;
+  // Si el nombre no cambió (solo RENSPA / CUIT) no hay nada que reescribir en movimientos ni actividades
+  if(nuevoNombre===oldNombre){ state.editandoCampo=null; render(); toast("✅ Datos del campo guardados"); return; }
   const movsToUpdate=Object.values(state.mov).filter(m=>m.campo===oldNombre);
   const actsToUpdate=Object.values(state.act).filter(a=>a.campo===oldNombre);
-  for(const m of movsToUpdate) await set(ref(db,`mov/${m.id}`),{...m,campo:nuevoNombre});
-  for(const a of actsToUpdate) await set(ref(db,`act/${a.id}`),{...a,campo:nuevoNombre});
-  state.editandoCampo=null;
+  _renderPausa++;
+  try{
+    for(const m of movsToUpdate) await set(ref(db,`mov/${m.id}`),{...m,campo:nuevoNombre});
+    for(const a of actsToUpdate) await set(ref(db,`act/${a.id}`),{...a,campo:nuevoNombre});
+  } finally { _renderPausa=Math.max(0,_renderPausa-1); }
+  state.editandoCampo=null; render();
   toast(`✅ Campo renombrado a "${nuevoNombre}" (${movsToUpdate.length} mov. y ${actsToUpdate.length} act. actualizados)`);
 };
 window.toggleCampo=async function(id){
